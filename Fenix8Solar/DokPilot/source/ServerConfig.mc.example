@@ -1,0 +1,10 @@
+import Toybox.Lang;
+
+// Copy to ServerConfig.mc (git-ignored) and fill in. For the simulator with
+// tools/std_server.py: "http://127.0.0.1:8765/next-std" and "dev-token"
+// (turn off Settings > Use Device HTTPS Requirements in the simulator).
+(:background)
+module ServerConfig {
+    const URL = "https://your.server.example/garmin/next-std";
+    const TOKEN = "your-token";
+}

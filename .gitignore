@@ -8,6 +8,7 @@
 /Fenix8Solar/*
 !/Fenix8Solar/DokAnalog/
 !/Fenix8Solar/DokPreflight/
+!/Fenix8Solar/DokPilot/
 !/Fenix8Solar/tools/
 
 # Build output and compiled tools
@@ -26,5 +27,6 @@ developer_key*
 *.bmp
 .DS_Store
 
-# Server URL and token for Dok Preflight
+# Server URL and token for Dok Preflight and Dok Pilot
 /Fenix8Solar/DokPreflight/source/ServerConfig.mc
+/Fenix8Solar/DokPilot/source/ServerConfig.mc

@@ -1,0 +1,41 @@
+<strings>
+    <string id="AppName">Dok Pilot</string>
+    <string id="AccentTitle">Accent color</string>
+    <string id="Orange">Orange</string>
+    <string id="Red">Red</string>
+    <string id="Yellow">Yellow</string>
+    <string id="Green">Green</string>
+    <string id="Cyan">Cyan</string>
+    <string id="Blue">Blue</string>
+    <string id="Magenta">Magenta</string>
+
+    <string id="LayoutTitle">Layout</string>
+    <string id="LayoutAuto">Auto (preflight STD-2h..+1h)</string>
+    <string id="LayoutAnalog">Analog</string>
+    <string id="LayoutPreflight">Preflight</string>
+
+    <string id="RingTop">Top ring</string>
+    <string id="RingMiddle">Middle ring</string>
+    <string id="RingBottom">Bottom ring</string>
+    <string id="DataBodyBattery">Body Battery</string>
+    <string id="DataSteps">Steps</string>
+    <string id="DataSun">Sunrise / sunset</string>
+    <string id="DataHeartRate">Heart rate</string>
+    <string id="DataStress">Stress</string>
+    <string id="DataFloors">Floors climbed</string>
+    <string id="DataIntensity">Intensity minutes</string>
+    <string id="DataCalories">Calories</string>
+    <string id="DataBattery">Watch battery</string>
+    <string id="DataSolar">Solar intensity</string>
+    <string id="DataRecovery">Recovery time</string>
+    <string id="DataAltitude">Altitude</string>
+    <string id="DataTemperature">Temperature</string>
+
+    <string id="StdTimeTitle">STD UTC (HHMM, -1 = none)</string>
+    <string id="StdTimeMenu">STD time (UTC)</string>
+    <string id="StdTimePrompt">Departure time in UTC as HHMM, e.g. 1435. -1 clears it.</string>
+    <string id="StdTimeError">Use HHMM between 0000 and 2359, or -1.</string>
+    <string id="NotSet">Not set</string>
+    <string id="Clear">Clear STD</string>
+    <string id="FetchMenu">Fetch STD now</string>
+</strings>

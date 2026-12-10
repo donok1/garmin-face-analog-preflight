@@ -1,0 +1,80 @@
+# Dok Pilot
+
+Dok Analog and Dok Preflight in one watch face for the fēnix 8 Solar 47mm.
+Hands, UTC (top right) and the date with the battery (3 o'clock) are always
+there; the rest of the face is one of two layouts.
+
+## Layouts
+
+- **Analog** (as Dok Analog v1.6): dial ticks, three data rings on the left,
+  alarm bell. Defaults: **heart rate** (top), **next sunrise/sunset**
+  (middle), **steps** (bottom). Each ring can show any of: Body Battery,
+  steps, sunrise/sunset, heart rate, stress, floors, intensity minutes,
+  calories, watch battery, solar intensity, recovery time, altitude,
+  temperature. Tap a ring to open its native screen.
+- **Preflight** (as Dok Preflight v1.6): the rim is the 60-minute briefing
+  timeline to STD (UTC), STD and T- top left, countdown to the next step at
+  9 o'clock (m:ss in 10 s steps in the last 5 minutes while the watch is
+  awake), previous / next step and its local time at the bottom. See the
+  [Dok Preflight README](../DokPreflight/README.md) for how to read it.
+
+**Layout setting:** Auto (default) shows Preflight from **STD − 2 h** (when
+the rim pointer starts moving, 1 h before briefing) to **STD + 1 h**, Analog
+otherwise. It can also be set to always Analog or always Preflight.
+
+## Getting the STD
+
+Same server interface as Dok Preflight ([SERVER_API.md](../DokPreflight/SERVER_API.md)),
+plus a nightly check:
+
+- **When the face starts** (selected, after an activity, a settings sync or
+  a reboot): fetch unless the last answer is less than 12 hours old or a
+  request is still on its way.
+- **Every night at 03:00 local:** one background run. It fetches only if the
+  last answer is more than 12 hours old; otherwise it ends without a web
+  request and without redrawing.
+- **Face settings > Fetch STD now** always fetches.
+- Next to "STD" (Preflight layout): ".." while waiting, "?" if the last
+  fetch failed (the last flight is kept).
+- STD by hand: face settings > STD time (UTC), or Garmin Connect (HHMM). The
+  last set wins.
+
+## Battery
+
+Dok Preflight v1.6 rules, for both layouts:
+
+- No per-second code while the watch sleeps (no onPartialUpdate): the face
+  wakes once a minute, draws everything into an off-screen copy, and only
+  copies it to the screen in between.
+- Only the shown layout's data is read: the rings (heart rate, steps, sun,
+  ...) are not read while the Preflight layout is up. The flight's
+  position is worked out every minute in both layouts (integer arithmetic)
+  to pick the layout.
+- In the Analog layout a wrist turn causes no extra drawing; in Preflight
+  only the countdown is drawn over the copy.
+- Texts, text widths, pointer and hand shapes are rebuilt only when what
+  they show changes; dial and rim geometry once at start.
+- Background answers are written to storage, and the face redrawn, only
+  when something changed.
+
+## Code
+
+| File | What |
+| --- | --- |
+| `source/PilotView.mc` | the face: once-a-minute data, layout choice, frame copy, hands, UTC, date |
+| `source/AnalogPart.mc` | Analog layout: dial, rings, alarm |
+| `source/FlightPart.mc` | Preflight layout: rim, STD block, steps, countdown |
+| `source/PilotDraw.mc` | shared drawing helpers (text, pills, pointers, hands) |
+| `source/PreflightPlan.mc` | step timings (`OFFSETS`, `NAMES`) and the Auto window |
+| `source/PilotApp.mc`, `PilotService.mc` | fetch at start, 03:00 run, server request |
+| `source/PilotSettings.mc` | on-watch settings |
+
+## Build
+
+Put your server's URL and token in `source/ServerConfig.mc` (git-ignored;
+copy `source/ServerConfig.mc.example`).
+
+    monkeyc -d fenix8solar47mm -f monkey.jungle -y <developer_key> -r -o bin/DokPilot-v1.0.prg
+
+Own app ID: installs next to Dok Analog and Dok Preflight. Sideload as
+`DOKPILOT.PRG`.

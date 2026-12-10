@@ -9,6 +9,7 @@ copy that bitmap.
 | --- | --- |
 | [Dok Analog](Fenix8Solar/DokAnalog) | Analog face laid out like the stock fēnix 8 face: three data rings on the left (Body Battery, steps, sun, HR, stress, …, set per ring), UTC top right, date at 3 o'clock, accent colour setting. |
 | [Dok Preflight](Fenix8Solar/DokPreflight) | A320 preflight face on the Dok Analog base: the rim is a progress ring of the 60-minute briefing timeline to STD (UTC), with a countdown to the next step. See its [README](Fenix8Solar/DokPreflight/README.md). |
+| [Dok Pilot](Fenix8Solar/DokPilot) | Both in one face: Dok Analog normally, Dok Preflight automatically from STD − 2 h to STD + 1 h (or either layout always). Fetches the STD at start and at 03:00 if the last answer is over 12 h old. See its [README](Fenix8Solar/DokPilot/README.md). |
 
 ![Dok Analog](docs/screenshots/dokanalog_v1.6_sim_x3.png)
 ![Dok Preflight](docs/screenshots/preflight_v1.3_departed_x3.png)
@@ -20,6 +21,7 @@ Fenix8Solar/
   DokAnalog/      source, resources, manifest.xml, monkey.jungle
                   side.jungle + manifest-side.xml: side-by-side test build (own app ID)
   DokPreflight/   source, resources, A320_timeline.csv (step timings)
+  DokPilot/       both faces in one (AnalogPart + FlightPart, shared view)
   tools/
     make_fonts.py   generates the 1-bit BMFont fonts (needs Pillow + RobotoCondensed TTF)
     mtpput.c        minimal libmtp uploader for sideloading over USB

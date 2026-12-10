@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
+    <iq:application id="c8d570b9-6c58-4313-b669-decd7b352fd6" type="watchface" name="@Strings.AppNameSide" entry="DokAnalogApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="4.2.0" version="1.6.0">
+        <iq:products>
+            <iq:product id="fenix8solar47mm"/>
+        </iq:products>
+        <iq:permissions>
+            <iq:uses-permission id="ComplicationSubscriber"/>
+        </iq:permissions>
+        <iq:languages>
+            <iq:language>eng</iq:language>
+        </iq:languages>
+        <iq:barrels/>
+    </iq:application>
+</iq:manifest>

@@ -1,0 +1,6 @@
+<properties>
+    <property id="AccentColor" type="number">0</property>
+    <property id="Ring1" type="number">0</property>
+    <property id="Ring2" type="number">2</property>
+    <property id="Ring3" type="number">1</property>
+</properties>

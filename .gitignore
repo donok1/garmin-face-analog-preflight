@@ -1,0 +1,27 @@
+# Allow-list: this folder also holds SDKs, maps, FIT exports, backups and the
+# developer key. Only the watch-face sources and docs are tracked.
+/*
+!/.gitignore
+!/README.md
+!/docs/
+!/Fenix8Solar/
+/Fenix8Solar/*
+!/Fenix8Solar/DokAnalog/
+!/Fenix8Solar/DokPreflight/
+!/Fenix8Solar/tools/
+
+# Build output and compiled tools
+bin/
+/Fenix8Solar/tools/mtpput
+__pycache__/
+
+# Signing keys: never commit
+developer_key*
+*.der
+*.pem
+*.key
+
+# Working files
+*.BMP
+*.bmp
+.DS_Store

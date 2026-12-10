@@ -1,0 +1,18 @@
+<strings>
+    <string id="AppName">Dok Preflight</string>
+    <string id="AccentTitle">Accent color</string>
+    <string id="Orange">Orange</string>
+    <string id="Red">Red</string>
+    <string id="Yellow">Yellow</string>
+    <string id="Green">Green</string>
+    <string id="Cyan">Cyan</string>
+    <string id="Blue">Blue</string>
+    <string id="Magenta">Magenta</string>
+
+    <string id="StdTimeTitle">STD UTC (HHMM, -1 = none)</string>
+    <string id="StdTimeMenu">STD time (UTC)</string>
+    <string id="StdTimePrompt">Departure time in UTC as HHMM, e.g. 1435. -1 clears it.</string>
+    <string id="StdTimeError">Use HHMM between 0000 and 2359, or -1.</string>
+    <string id="NotSet">Not set</string>
+    <string id="Clear">Clear STD</string>
+</strings>

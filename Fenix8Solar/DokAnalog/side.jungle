@@ -1,0 +1,5 @@
+# Side-by-side test build: own app ID and name, so it installs next to the
+# regular Dok Analog instead of replacing it.
+#   monkeyc -f side.jungle -d fenix8solar47mm -r -o bin/DokAnalog-v1.6-side.prg -y <key>
+project.manifest = manifest-side.xml
+base.resourcePath = resources;resources-side

@@ -1,0 +1,27 @@
+<strings>
+    <string id="AppName">Dok Analog</string>
+    <string id="AccentTitle">Accent color</string>
+    <string id="Orange">Orange</string>
+    <string id="Red">Red</string>
+    <string id="Yellow">Yellow</string>
+    <string id="Green">Green</string>
+    <string id="Cyan">Cyan</string>
+    <string id="Blue">Blue</string>
+    <string id="Magenta">Magenta</string>
+    <string id="RingTop">Top ring</string>
+    <string id="RingMiddle">Middle ring</string>
+    <string id="RingBottom">Bottom ring</string>
+    <string id="DataBodyBattery">Body Battery</string>
+    <string id="DataSteps">Steps</string>
+    <string id="DataSun">Sunrise / sunset</string>
+    <string id="DataHeartRate">Heart rate</string>
+    <string id="DataStress">Stress</string>
+    <string id="DataFloors">Floors climbed</string>
+    <string id="DataIntensity">Intensity minutes</string>
+    <string id="DataCalories">Calories</string>
+    <string id="DataBattery">Watch battery</string>
+    <string id="DataSolar">Solar intensity</string>
+    <string id="DataRecovery">Recovery time</string>
+    <string id="DataAltitude">Altitude</string>
+    <string id="DataTemperature">Temperature</string>
+</strings>

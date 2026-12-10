@@ -1,0 +1,16 @@
+<settings>
+    <setting propertyKey="@Properties.StdTime" title="@Strings.StdTimeTitle" prompt="@Strings.StdTimePrompt">
+        <settingConfig type="numeric" min="-1" max="2359" errorMessage="@Strings.StdTimeError" />
+    </setting>
+    <setting propertyKey="@Properties.AccentColor" title="@Strings.AccentTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.Orange</listEntry>
+            <listEntry value="1">@Strings.Red</listEntry>
+            <listEntry value="2">@Strings.Yellow</listEntry>
+            <listEntry value="3">@Strings.Green</listEntry>
+            <listEntry value="4">@Strings.Cyan</listEntry>
+            <listEntry value="5">@Strings.Blue</listEntry>
+            <listEntry value="6">@Strings.Magenta</listEntry>
+        </settingConfig>
+    </setting>
+</settings>

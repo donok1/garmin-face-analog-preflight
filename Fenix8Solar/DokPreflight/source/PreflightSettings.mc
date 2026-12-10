@@ -1,0 +1,149 @@
+import Toybox.Application;
+import Toybox.Lang;
+import Toybox.WatchUi;
+
+// On-watch settings: STD time in UTC (hour, then minute lists), accent color.
+
+function pfGet(key as String, def as Number) as Number {
+    try {
+        var v = Application.Properties.getValue(key);
+        if (v instanceof Number) {
+            return v;
+        }
+    } catch (e) {
+    }
+    return def;
+}
+
+function pfOptions(key as String) as Array<ResourceId> {
+    return [Rez.Strings.Orange, Rez.Strings.Red, Rez.Strings.Yellow, Rez.Strings.Green,
+        Rez.Strings.Cyan, Rez.Strings.Blue, Rez.Strings.Magenta] as Array<ResourceId>;
+}
+
+function pfOptionName(key as String) as ResourceId {
+    var opts = pfOptions(key);
+    var v = pfGet(key, 0);
+    return opts[(v >= 0 && v < opts.size()) ? v : 0];
+}
+
+function pfStdText() as String or ResourceId {
+    var v = pfGet("StdTime", -1);
+    if (PreflightPlan.hhmmToSecs(v) == null) {
+        return Rez.Strings.NotSet;
+    }
+    return (v / 100).format("%02d") + ":" + (v % 100).format("%02d");
+}
+
+function pfChanged() as Void {
+    (Application.getApp() as PreflightApp).onSettingsChanged();
+}
+
+class PreflightSettingsMenu extends WatchUi.Menu2 {
+
+    function initialize() {
+        Menu2.initialize({:title => Rez.Strings.AppName});
+        addItem(new WatchUi.MenuItem(Rez.Strings.StdTimeMenu, pfStdText(), "StdTime", null));
+        addItem(new WatchUi.MenuItem(Rez.Strings.Clear, null, "Clear", null));
+        addItem(new WatchUi.MenuItem(Rez.Strings.AccentTitle, pfOptionName("AccentColor"), "AccentColor", null));
+    }
+}
+
+class PreflightSettingsDelegate extends WatchUi.Menu2InputDelegate {
+
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var key = item.getId() as String;
+        if (key.equals("StdTime")) {
+            var v = pfGet("StdTime", -1);
+            var h = (PreflightPlan.hhmmToSecs(v) != null) ? v / 100 : 12;
+            var menu = new WatchUi.Menu2({:title => "STD hour UTC"});
+            for (var i = 0; i < 24; i++) {
+                menu.addItem(new WatchUi.MenuItem(i.format("%02d") + ":--", null, i, null));
+            }
+            menu.setFocus(h);
+            WatchUi.pushView(menu, new PfHourDelegate(item), WatchUi.SLIDE_LEFT);
+            return;
+        }
+        if (key.equals("Clear")) {
+            Application.Properties.setValue("StdTime", -1);
+            pfChanged();
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            return;
+        }
+        var opts = pfOptions(key);
+        var pick = new WatchUi.Menu2({:title => item.getLabel()});
+        for (var i = 0; i < opts.size(); i++) {
+            pick.addItem(new WatchUi.MenuItem(opts[i], null, i, null));
+        }
+        var current = pfGet(key, 0);
+        if (current >= 0 && current < opts.size()) {
+            pick.setFocus(current);
+        }
+        WatchUi.pushView(pick, new PfListDelegate(key, item), WatchUi.SLIDE_LEFT);
+    }
+}
+
+class PfListDelegate extends WatchUi.Menu2InputDelegate {
+
+    private var _key as String;
+    private var _parent as WatchUi.MenuItem;
+
+    function initialize(key as String, parent as WatchUi.MenuItem) {
+        Menu2InputDelegate.initialize();
+        _key = key;
+        _parent = parent;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var v = item.getId() as Number;
+        Application.Properties.setValue(_key, v);
+        _parent.setSubLabel(pfOptions(_key)[v]);
+        pfChanged();
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+    }
+}
+
+// STD in two lists (plain menus render the same on every theme): hour,
+// then minutes in 5-minute steps. Any minute can be set from Garmin Connect.
+class PfHourDelegate extends WatchUi.Menu2InputDelegate {
+
+    private var _parent as WatchUi.MenuItem;
+
+    function initialize(parent as WatchUi.MenuItem) {
+        Menu2InputDelegate.initialize();
+        _parent = parent;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var h = item.getId() as Number;
+        var v = pfGet("StdTime", -1);
+        var m = (PreflightPlan.hhmmToSecs(v) != null) ? (v % 100) / 5 : 0;
+        var menu = new WatchUi.Menu2({:title => "STD " + h.format("%02d") + ": UTC"});
+        for (var i = 0; i < 12; i++) {
+            menu.addItem(new WatchUi.MenuItem(h.format("%02d") + ":" + (i * 5).format("%02d"), null, h * 100 + i * 5, null));
+        }
+        menu.setFocus(m);
+        WatchUi.switchToView(menu, new PfMinuteDelegate(_parent), WatchUi.SLIDE_LEFT);
+    }
+}
+
+class PfMinuteDelegate extends WatchUi.Menu2InputDelegate {
+
+    private var _parent as WatchUi.MenuItem;
+
+    function initialize(parent as WatchUi.MenuItem) {
+        Menu2InputDelegate.initialize();
+        _parent = parent;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var v = item.getId() as Number;
+        Application.Properties.setValue("StdTime", v);
+        _parent.setSubLabel((v / 100).format("%02d") + ":" + (v % 100).format("%02d"));
+        pfChanged();
+        WatchUi.popView(WatchUi.SLIDE_RIGHT);
+    }
+}

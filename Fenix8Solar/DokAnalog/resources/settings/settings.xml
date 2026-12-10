@@ -1,0 +1,64 @@
+<settings>
+    <setting propertyKey="@Properties.AccentColor" title="@Strings.AccentTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.Orange</listEntry>
+            <listEntry value="1">@Strings.Red</listEntry>
+            <listEntry value="2">@Strings.Yellow</listEntry>
+            <listEntry value="3">@Strings.Green</listEntry>
+            <listEntry value="4">@Strings.Cyan</listEntry>
+            <listEntry value="5">@Strings.Blue</listEntry>
+            <listEntry value="6">@Strings.Magenta</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.Ring1" title="@Strings.RingTop">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.DataBodyBattery</listEntry>
+            <listEntry value="1">@Strings.DataSteps</listEntry>
+            <listEntry value="2">@Strings.DataSun</listEntry>
+            <listEntry value="3">@Strings.DataHeartRate</listEntry>
+            <listEntry value="4">@Strings.DataStress</listEntry>
+            <listEntry value="5">@Strings.DataFloors</listEntry>
+            <listEntry value="6">@Strings.DataIntensity</listEntry>
+            <listEntry value="7">@Strings.DataCalories</listEntry>
+            <listEntry value="8">@Strings.DataBattery</listEntry>
+            <listEntry value="9">@Strings.DataSolar</listEntry>
+            <listEntry value="10">@Strings.DataRecovery</listEntry>
+            <listEntry value="11">@Strings.DataAltitude</listEntry>
+            <listEntry value="12">@Strings.DataTemperature</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.Ring2" title="@Strings.RingMiddle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.DataBodyBattery</listEntry>
+            <listEntry value="1">@Strings.DataSteps</listEntry>
+            <listEntry value="2">@Strings.DataSun</listEntry>
+            <listEntry value="3">@Strings.DataHeartRate</listEntry>
+            <listEntry value="4">@Strings.DataStress</listEntry>
+            <listEntry value="5">@Strings.DataFloors</listEntry>
+            <listEntry value="6">@Strings.DataIntensity</listEntry>
+            <listEntry value="7">@Strings.DataCalories</listEntry>
+            <listEntry value="8">@Strings.DataBattery</listEntry>
+            <listEntry value="9">@Strings.DataSolar</listEntry>
+            <listEntry value="10">@Strings.DataRecovery</listEntry>
+            <listEntry value="11">@Strings.DataAltitude</listEntry>
+            <listEntry value="12">@Strings.DataTemperature</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.Ring3" title="@Strings.RingBottom">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.DataBodyBattery</listEntry>
+            <listEntry value="1">@Strings.DataSteps</listEntry>
+            <listEntry value="2">@Strings.DataSun</listEntry>
+            <listEntry value="3">@Strings.DataHeartRate</listEntry>
+            <listEntry value="4">@Strings.DataStress</listEntry>
+            <listEntry value="5">@Strings.DataFloors</listEntry>
+            <listEntry value="6">@Strings.DataIntensity</listEntry>
+            <listEntry value="7">@Strings.DataCalories</listEntry>
+            <listEntry value="8">@Strings.DataBattery</listEntry>
+            <listEntry value="9">@Strings.DataSolar</listEntry>
+            <listEntry value="10">@Strings.DataRecovery</listEntry>
+            <listEntry value="11">@Strings.DataAltitude</listEntry>
+            <listEntry value="12">@Strings.DataTemperature</listEntry>
+        </settingConfig>
+    </setting>
+</settings>

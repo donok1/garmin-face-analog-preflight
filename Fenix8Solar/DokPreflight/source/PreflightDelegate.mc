@@ -12,11 +12,6 @@ class PreflightDelegate extends WatchUi.WatchFaceDelegate {
         _view = view;
     }
 
-    // Per-second updates cost too much: fall back to minutes
-    function onPowerBudgetExceeded(powerInfo as WatchUi.WatchFacePowerInfo) as Void {
-        _view.disableSeconds();
-    }
-
     function onPress(clickEvent as WatchUi.ClickEvent) as Boolean {
         var xy = clickEvent.getCoordinates();
         var type = _view.hitTest(xy[0], xy[1]);

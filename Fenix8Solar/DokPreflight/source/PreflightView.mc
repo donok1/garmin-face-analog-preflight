@@ -17,17 +17,19 @@ import Toybox.WatchUi;
 // pointer makes one lap counting down to briefing, then one lap through the
 // steps to STD. More than an hour before briefing it waits at 12 (grey).
 //
-// Left (9 o'clock, level with the date): big countdown to the next step
-// (m:ss in the last 5 minutes), drawn above the hands like the UTC time.
-// Bottom: previous step (grey), next step (main), its local time. Top left:
-// STD and minutes to STD. STD is UTC. After STD the counter counts up for
-// 5 h; 19 h before the next STD the face switches back to it.
+// Left (9 o'clock, level with the date): big countdown to the next step,
+// drawn above the hands like the UTC time. Bottom: previous step (grey),
+// next step (main), its local time. Top left: STD and minutes to STD. STD
+// is UTC. After STD the counter counts up for 5 h; 19 h before the next STD
+// the face switches back to it.
 //
-// Low power (as Dok Analog v1.6): data once a minute, the face drawn once a
-// minute into an off-screen bitmap and only copied to the screen in between;
-// nothing anti-aliased. The big counter is drawn on top of that copy, and in
-// the last 5 minutes before a step it is redrawn every second by
-// onPartialUpdate, inside a small clip.
+// Low power: no per-second code at all (no onPartialUpdate). Data once a
+// minute, the face drawn once a minute into an off-screen bitmap and only
+// copied to the screen in between; nothing anti-aliased. The big counter is
+// drawn on top of that copy: whole minutes while the watch sleeps, m:ss in
+// 10-second steps in the last 5 minutes before a step while it is awake
+// (after a wrist turn, when onUpdate runs every second anyway).
+// Texts, widths and shapes are rebuilt only when what they show changes.
 class PreflightView extends WatchUi.WatchFace {
 
     private const ACCENTS = [
@@ -50,7 +52,8 @@ class PreflightView extends WatchUi.WatchFace {
     private const CD_NONE = 0;       // "--"
     private const CD_UNTIL = 1;      // counting down to _cdTarget
     private const CD_SINCE = 2;      // counting up from _cdTarget (STD)
-    private const SEC_SECS = 300;    // m:ss below 5 min
+    private const SEC_SECS = 300;    // m:ss from 5:00 (awake only)
+    private const SEC_STEP = 10;     // ... in steps of 10 s (4:50, 4:40, ...)
 
     // Phases
     private const PH_NONE = 0;       // no STD
@@ -58,6 +61,10 @@ class PreflightView extends WatchUi.WatchFace {
     private const PH_LEAD = 2;       // last hour before briefing
     private const PH_STEPS = 3;      // briefing .. STD
     private const PH_LATE = 4;       // up to 30 min after STD
+
+    // Fonts tried, largest first, for the two step lines
+    private const PREV_FONTS = [Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>;
+    private const NEXT_FONTS = [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY] as Array<Graphics.FontType>;
 
     private var _accent as Number = 0xFF5500;
     private var _cx as Number = 130;
@@ -73,26 +80,35 @@ class PreflightView extends WatchUi.WatchFace {
     private var _bigFonts as Array<Graphics.FontType> = [Graphics.FONT_NUMBER_MILD] as Array<Graphics.FontType>;
     private var _timeFont as Graphics.FontType = Graphics.FONT_TINY;
 
-    // STD tick at 12, computed once
+    // Fixed geometry, computed once in onLayout
     private var _tick12 as Array<[Numeric, Numeric]> = [] as Array<[Numeric, Numeric]>;
+    private var _ringRad as Number = 123;
+    private var _arcFrom as Array<Float> = [] as Array<Float>;   // per sector, drawArc degrees
+    private var _arcTo as Array<Float> = [] as Array<Float>;
 
     // Off-screen frame, redrawn once per minute
     private var _cacheRef as Graphics.BufferedBitmapReference? = null;
     private var _cacheValid as Boolean = false;
 
-    // STD, seconds after midnight UTC (null: not set)
+    // True between onExitSleep and onEnterSleep: onUpdate runs every second
+    private var _awake as Boolean = false;
+
+    // Manual STD, seconds after midnight UTC (null: not set)
     private var _stdSecs as Number? = null;
+    // Fetched from the server (Application.Storage): STD epoch, "LX1234 LSGG"
+    private var _srvStd as Number? = null;
+    private var _flightStr as String = "";
+    private var _fetch as Number = 0;         // FETCH_OK / _PENDING / _ERR
+    private var _fetchAt as Number = 0;       // when the fetch was asked
+    private var _fetchMark as String = "";    // ".." pending, "?" failed
 
     // ---- cached data, refreshed once per minute
-    private var _lastMin as Number = -1;
+    private var _lastMin as Number = -1;      // epoch minute of the last refresh
     private var _phase as Number = PH_NONE;
     private var _next as Number = 0;          // index of the next step
     private var _markerDeg as Float = 0.0;    // clockwise from 12
     private var _cdMode as Number = CD_NONE;  // big counter
     private var _cdTarget as Number = 0;      // epoch it counts to / from
-    private var _secMode as Boolean = false;  // m:ss due this minute
-    private var _secAllowed as Boolean = true; // false once the watch reports the
-                                               // per-second budget exceeded
     private var _bigUnit as String = "";
     private var _nextLtStr as String = "";    // next step, local time
     private var _prevStr as String = "";      // previous step (grey)
@@ -102,6 +118,27 @@ class PreflightView extends WatchUi.WatchFace {
     private var _battery as Float = 0.0;
     private var _dateStr as String = "";
     private var _utcStr as String = "";
+
+    // ---- what the slow texts were built from (rebuilt only on change)
+    private var _dayKey as Number = -1;       // local day number of _dateStr
+    private var _kStd as Number? = null;      // STD, step and UTC offset of the
+    private var _kStep as Number = -1;        // step texts
+    private var _kTz as Number = 0;
+
+    // ---- text measurements, redone only when the text changes
+    private var _dateW as Number = -1;        // -1: measure again
+    private var _prevKey as String = "";
+    private var _prevFont as Graphics.FontType = Graphics.FONT_TINY;
+    private var _nextKey as String = "";
+    private var _nextFont as Graphics.FontType = Graphics.FONT_MEDIUM;
+    private var _cdText as String = "";
+    private var _cdFont as Graphics.FontType = Graphics.FONT_NUMBER_MILD;
+    private var _cdW as Number = 0;
+
+    // ---- ring pointer shapes for _ptrDeg (recomputed when it moves)
+    private var _ptrDeg as Float = -1.0;
+    private var _ptrIn as Array<[Numeric, Numeric]> = [] as Array<[Numeric, Numeric]>;
+    private var _ptrOut as Array<[Numeric, Numeric]> = [] as Array<[Numeric, Numeric]>;
 
     function initialize() {
         WatchFace.initialize();
@@ -115,7 +152,19 @@ class PreflightView extends WatchUi.WatchFace {
         }
         _accent = ACCENTS[idx];
         _stdSecs = PreflightPlan.hhmmToSecs(getNum("StdTime", -1));
+        var std = Application.Storage.getValue("srvStd");
+        // Whole minute: every step then falls on a minute boundary, where
+        // the once-a-minute redraw happens
+        _srvStd = (std instanceof Number) ? ((std + 30) / 60) * 60 : null;
+        var flt = Application.Storage.getValue("flt");
+        var dest = Application.Storage.getValue("dest");
+        _flightStr = pfTrim(((flt instanceof String) ? flt : "") + " " + ((dest instanceof String) ? dest : ""));
+        var f = Application.Storage.getValue("fetch");
+        _fetch = (f instanceof Number) ? f : FETCH_OK;
+        var at = Application.Storage.getValue("fetchAt");
+        _fetchAt = (at instanceof Number) ? at : 0;
         _lastMin = -1;
+        _kStd = null;   // the flight line may have changed
         _cacheValid = false;
     }
 
@@ -143,23 +192,48 @@ class PreflightView extends WatchUi.WatchFace {
 
         _tick12 = tickRect(0.0, 1.0, _r - 0.5, _r - 12.5, TICK_W_12 / 2.0);
 
+        // Ring sectors: one per period between two steps, clockwise from 12
+        var offs = PreflightPlan.OFFSETS;
+        var half = RING_GAP / 2.0;
+        _ringRad = _r - RING_INSET;
+        _arcFrom = [] as Array<Float>;
+        _arcTo = [] as Array<Float>;
+        for (var k = 0; k < offs.size() - 1; k++) {
+            _arcFrom.add((90 - ((60 - offs[k]) * 6 + half)).toFloat());
+            _arcTo.add((90 - ((60 - offs[k + 1]) * 6 - half)).toFloat());
+        }
+        _ptrDeg = -1.0;
+
         _bigFonts = [
             WatchUi.loadResource(Rez.Fonts.Count40) as Graphics.FontType,
             WatchUi.loadResource(Rez.Fonts.Count34) as Graphics.FontType
         ] as Array<Graphics.FontType>;
         _timeFont = WatchUi.loadResource(Rez.Fonts.Utc28) as Graphics.FontType;
+        _cdText = "";
         _cacheValid = false;
     }
 
-    function onShow() as Void {
-        _lastMin = -1;
+    // Wrist turn: onUpdate now runs every second, so the counter can show m:ss
+    function onExitSleep() as Void {
+        _awake = true;
+        WatchUi.requestUpdate();
+    }
+
+    // Back to once a minute: replace m:ss by whole minutes at once
+    function onEnterSleep() as Void {
+        _awake = false;
+        WatchUi.requestUpdate();
     }
 
     function onUpdate(dc as Dc) as Void {
+        var now = Time.now().value();
         var t = System.getClockTime();
-        if (t.min != _lastMin) {
-            refreshData(t);
-            _lastMin = t.min;
+        // Epoch minute, not t.min: tells 10:42 from 11:42 after the face was
+        // hidden, so coming back within the same minute reuses the frame
+        var min = now / 60;
+        if (min != _lastMin) {
+            refreshData(now, t);
+            _lastMin = min;
             _cacheValid = false;
         }
         var frame = getFrame();
@@ -172,30 +246,7 @@ class PreflightView extends WatchUi.WatchFace {
             }
             dc.drawBitmap(0, 0, frame);
         }
-        drawCountdown(dc);
-    }
-
-    // Called by the delegate if onPartialUpdate went over the power budget:
-    // the watch stops calling it, so show whole minutes instead of a frozen m:ss.
-    function disableSeconds() as Void {
-        _secAllowed = false;
-        WatchUi.requestUpdate();
-    }
-
-    // Every second in low power: only in the last 5 minutes before a step,
-    // and only the counter's box (frame copied back, then the new value).
-    function onPartialUpdate(dc as Dc) as Void {
-        if (!_secMode || !_cacheValid) {
-            return;
-        }
-        var frame = getFrame();
-        if (frame == null) {
-            return;
-        }
-        dc.setClip(_cx - 70 - 42, _cy - 18, 84, 36);
-        dc.drawBitmap(0, 0, frame);
-        drawCountdown(dc);
-        dc.clearClip();
+        drawCountdown(dc, now);
     }
 
     private function getFrame() as Graphics.BufferedBitmap? {
@@ -233,22 +284,43 @@ class PreflightView extends WatchUi.WatchFace {
 
     // ---------------------------------------------------------------- data
 
-    private function refreshData(t as System.ClockTime) as Void {
-        var nowM = Time.now();
-        var now = nowM.value();
+    private function refreshData(now as Number, t as System.ClockTime) as Void {
         var tzOff = t.timeZoneOffset;
         _battery = System.getSystemStats().battery;
 
-        var g = Gregorian.info(nowM, Time.FORMAT_MEDIUM);
-        var dow = (g.day_of_week as String).toUpper();
-        if (dow.length() > 3) {
-            dow = dow.substring(0, 3) as String;
+        // Date: once a day (or when the time zone moves the local day)
+        var day = (now + tzOff) / PreflightPlan.DAY;
+        if (day != _dayKey) {
+            var g = Gregorian.info(new Time.Moment(now), Time.FORMAT_MEDIUM);
+            var dow = (g.day_of_week as String).toUpper();
+            if (dow.length() > 3) {
+                dow = dow.substring(0, 3) as String;
+            }
+            _dateStr = dow + " " + (g.day as Number).toString();
+            _dayKey = day;
+            _dateW = -1;
         }
-        _dateStr = dow + " " + (g.day as Number).toString();
         _utcStr = hhmm(now);
 
+        // Fetch status: pending for more than 10 min means no answer came
+        _fetchMark = "";
+        if (_fetch == FETCH_ERR || (_fetch == FETCH_PENDING && now - _fetchAt > FETCH_TIMEOUT)) {
+            _fetchMark = "?";
+        } else if (_fetch == FETCH_PENDING) {
+            _fetchMark = "..";
+        }
+
+        // STD: the fetched flight (until 5 h after its STD), else the manual one
+        var std = null;
+        var srv = _srvStd;
         var secs = _stdSecs;
-        var std = (secs != null) ? PreflightPlan.stdFromTimeOfDay(secs, now) : null;
+        if (srv != null) {
+            if (srv + PreflightPlan.POST_SECS > now) {
+                std = srv;
+            }
+        } else if (secs != null) {
+            std = PreflightPlan.stdFromTimeOfDay(secs, now);
+        }
 
         if (std == null) {
             _phase = PH_NONE;
@@ -256,17 +328,15 @@ class PreflightView extends WatchUi.WatchFace {
             _markerDeg = 0.0;
             _toStdStr = "";
             _cdMode = CD_NONE;
-            _secMode = false;
             _bigUnit = "";
-            _prevStr = "NO FLIGHT";
-            _nextStr = "SET STD";
+            _prevStr = "";
+            _nextStr = "NO FLIGHT";
             _nextLtStr = "";
+            _kStd = null;
             return;
         }
-        _stdStr = hhmm(std);
 
         var offs = PreflightPlan.OFFSETS;
-        var names = PreflightPlan.NAMES;
         var last = offs.size() - 1;
         var d = std - now;   // seconds to STD
 
@@ -279,11 +349,7 @@ class PreflightView extends WatchUi.WatchFace {
             _toStdStr = "";   // the big counter already shows +N
             _cdMode = CD_SINCE;
             _cdTarget = std;
-            _secMode = false;
-            _bigUnit = "SINCE";
-            _prevStr = names[last - 1];
-            _nextStr = names[last];
-            _nextLtStr = hhmm(std + tzOff) + "LT";
+            stepTexts(std, tzOff);
             return;
         }
 
@@ -293,7 +359,6 @@ class PreflightView extends WatchUi.WatchFace {
             i++;
         }
         _next = i;
-        var rem = d - offs[i] * 60;   // seconds to the next step
 
         var lead = PreflightPlan.BRIEFING_SECS + PreflightPlan.LEAD_SECS;
         if (d > lead) {
@@ -313,12 +378,33 @@ class PreflightView extends WatchUi.WatchFace {
 
         _cdMode = CD_UNTIL;
         _cdTarget = std - offs[i] * 60;
-        _secMode = (rem <= SEC_SECS);
-        _bigUnit = "UNTIL";
-        _nextLtStr = hhmm(_cdTarget + tzOff) + "LT";
-        // Previous step only once the steps have started (not before briefing)
-        _prevStr = (_phase == PH_STEPS && i > 0) ? names[i - 1] : "";
+        stepTexts(std, tzOff);
+    }
+
+    // Texts that change only with the STD, the step (_phase, _next) or the
+    // UTC offset: rebuilt only when one of them changed.
+    private function stepTexts(std as Number, tzOff as Number) as Void {
+        var key = _phase * 100 + _next;
+        if (std == _kStd && key == _kStep && tzOff == _kTz) {
+            return;
+        }
+        _kStd = std;
+        _kStep = key;
+        _kTz = tzOff;
+        var names = PreflightPlan.NAMES;
+        var i = _next;
+        _stdStr = hhmm(std);
         _nextStr = names[i];
+        _nextLtStr = hhmm(_cdTarget + tzOff) + "LT";
+        if (_phase == PH_LATE) {
+            _bigUnit = "SINCE";
+            _prevStr = names[i - 1];
+        } else {
+            _bigUnit = "UNTIL";
+            // Previous step only once the steps have started. Before briefing
+            // the line shows the fetched flight and destination instead.
+            _prevStr = (_phase == PH_STEPS) ? ((i > 0) ? names[i - 1] : "") : _flightStr;
+        }
     }
 
     // "HH:MM" of an epoch time (add the UTC offset for local time)
@@ -340,6 +426,9 @@ class PreflightView extends WatchUi.WatchFace {
         drawDate(dc);
         drawLabel(dc, _utcX, _utcY - 13, "UTC");
         drawLabel(dc, _stdX, _utcY - 13, "STD");
+        if (_fetchMark.length() > 0) {
+            drawText(dc, _stdX + 21, _utcY - 13, Graphics.FONT_XTINY, _fetchMark, COLOR_LIGHT);
+        }
         drawText(dc, _stdX, _utcY + 9, _timeFont, _stdStr, (_phase == PH_NONE) ? COLOR_DARK : COLOR_TEXT);
         if (_toStdStr.length() > 0) {
             drawText(dc, _stdX, _utcY + 33, Graphics.FONT_XTINY, _toStdStr,
@@ -361,7 +450,8 @@ class PreflightView extends WatchUi.WatchFace {
 
         // Readable above the hands: UTC time, the counter's label (the counter
         // itself is drawn over the frame in onUpdate)
-        drawPillText(dc, _utcX, _utcY + 9, _timeFont, _utcStr, COLOR_TEXT, 26);
+        drawPillText(dc, _utcX, _utcY + 9, _timeFont, _utcStr, COLOR_TEXT, 26,
+            dc.getTextWidthInPixels(_utcStr, _timeFont));
         if (_bigUnit.length() > 0) {
             dc.setColor(COLOR_LIGHT, Graphics.COLOR_TRANSPARENT);
             dc.drawText(_cx - 70, _cy + 22, Graphics.FONT_XTINY, _bigUnit,
@@ -388,16 +478,11 @@ class PreflightView extends WatchUi.WatchFace {
     // steps), dark grey, the current period light grey; accent STD tick in
     // the gap at 12; then the pointer.
     private function drawRing(dc as Dc) as Void {
-        var offs = PreflightPlan.OFFSETS;
-        var rad = _r - RING_INSET;
-        var half = RING_GAP / 2.0;
         var lit = (_phase == PH_STEPS) ? _next - 1 : -1;
         dc.setPenWidth(RING_PEN);
-        for (var k = 0; k < offs.size() - 1; k++) {
-            var a0 = (60 - offs[k]) * 6 + half;        // clockwise from 12
-            var a1 = (60 - offs[k + 1]) * 6 - half;
+        for (var k = 0; k < _arcFrom.size(); k++) {
             dc.setColor((k == lit) ? COLOR_LIGHT : COLOR_DARK, Graphics.COLOR_TRANSPARENT);
-            dc.drawArc(_cx, _cy, rad, Graphics.ARC_CLOCKWISE, 90 - a0, 90 - a1);
+            dc.drawArc(_cx, _cy, _ringRad, Graphics.ARC_CLOCKWISE, _arcFrom[k], _arcTo[k]);
         }
         dc.setPenWidth(1);
         dc.setColor(_accent, Graphics.COLOR_TRANSPARENT);
@@ -410,107 +495,79 @@ class PreflightView extends WatchUi.WatchFace {
             } else if (_phase == PH_LATE) {
                 c = COLOR_DEP;
             }
-            drawPointer(dc, rad, _markerDeg, c);
+            drawPointer(dc, _markerDeg, c);
         }
     }
 
     // Pointer as on the Dok Analog gauges, scaled up: a pentagon on the ring,
     // tip pointing out to the ring's outer edge, with a 1 px black outline
-    // that cuts it out of the ring.
-    private function drawPointer(dc as Dc, rad as Number, deg as Float, color as Number) as Void {
-        var a = Math.toRadians(deg);
-        var ux = Math.sin(a).toFloat();     // radial unit (screen coords)
-        var uy = -Math.cos(a).toFloat();
+    // that cuts it out of the ring. Both shapes are kept until it moves.
+    private function drawPointer(dc as Dc, deg as Float, color as Number) as Void {
+        if (deg != _ptrDeg) {
+            var a = Math.toRadians(deg);
+            var ux = Math.sin(a).toFloat();     // radial unit (screen coords)
+            var uy = -Math.cos(a).toFloat();
+            var tip = _ringRad + RING_PEN / 2.0;
+            // Outline: every edge pushed out by 1 px. The tip edges run at
+            // 45 degrees, so the tip moves out sqrt(2), the shoulders sqrt(2)-1.
+            _ptrIn = pentagon(ux, uy, tip, tip - 6.0, _ringRad - 14.0, 6.0);
+            _ptrOut = pentagon(ux, uy, tip + 1.414, tip - 6.0 + 0.414, _ringRad - 15.0, 7.0);
+            _ptrDeg = deg;
+        }
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(_ptrOut);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(_ptrIn);
+    }
+
+    // Pentagon along the radial unit (ux, uy): tip, shoulders, base corners
+    private function pentagon(ux as Float, uy as Float, tip as Float, shoulder as Float, base as Float,
+            hw as Float) as Array<[Numeric, Numeric]> {
         var tx = -uy;                       // tangent
         var ty = ux;
         var x = _cx + 0.5;
         var y = _cy + 0.5;
-        var tip = rad + RING_PEN / 2.0;
-        var shoulder = tip - 6.0;
-        var base = rad - 14.0;
-        var hw = 6.0;
-        var m = [
+        return [
             [x + ux * tip, y + uy * tip],
             [x + ux * shoulder + tx * hw, y + uy * shoulder + ty * hw],
             [x + ux * base + tx * hw, y + uy * base + ty * hw],
             [x + ux * base - tx * hw, y + uy * base - ty * hw],
             [x + ux * shoulder - tx * hw, y + uy * shoulder - ty * hw]
         ] as Array<[Numeric, Numeric]>;
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(grow1(m));
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(m);
-    }
-
-    // Convex hull of every corner of p moved by +/-1 px: the outline of a
-    // convex polygon grown by one pixel, filled once.
-    private function grow1(p as Array<[Numeric, Numeric]>) as Array<[Numeric, Numeric]> {
-        var pts = [] as Array<[Float, Float]>;
-        for (var i = 0; i < p.size(); i++) {
-            var px = p[i][0].toFloat();
-            var py = p[i][1].toFloat();
-            pts.add([px - 1, py - 1]);
-            pts.add([px + 1, py - 1]);
-            pts.add([px - 1, py + 1]);
-            pts.add([px + 1, py + 1]);
-        }
-        for (var i = 1; i < pts.size(); i++) {
-            var cur = pts[i];
-            var j = i - 1;
-            while (j >= 0 && (pts[j][0] > cur[0] || (pts[j][0] == cur[0] && pts[j][1] > cur[1]))) {
-                pts[j + 1] = pts[j];
-                j--;
-            }
-            pts[j + 1] = cur;
-        }
-        var hull = [] as Array<[Numeric, Numeric]>;
-        for (var pass = 0; pass < 2; pass++) {
-            var start = hull.size();
-            for (var k = 0; k < pts.size(); k++) {
-                var q = (pass == 0) ? pts[k] : pts[pts.size() - 1 - k];
-                while (hull.size() >= start + 2) {
-                    var a = hull[hull.size() - 2];
-                    var b = hull[hull.size() - 1];
-                    if ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) > 0) {
-                        break;
-                    }
-                    hull = hull.slice(0, hull.size() - 1);
-                }
-                hull.add(q);
-            }
-            hull = hull.slice(0, hull.size() - 1);
-        }
-        return hull;
     }
 
     // ---------------------------------------------------------------- info
 
     // Bottom block (below the hands): previous step in grey, next step as
-    // the main element, then the next step's local time (hh:mmLT).
+    // the main element, then the next step's local time (hh:mmLT). The font
+    // that fits is looked up only when the text changes.
     private function drawInfo(dc as Dc) as Void {
         if (_prevStr.length() > 0) {
-            var fonts = [Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>;
-            drawFitted(dc, _cx, _cy + 44, fonts, _prevStr, 150, COLOR_LIGHT);
+            if (!_prevStr.equals(_prevKey)) {
+                _prevFont = fitFont(dc, PREV_FONTS, _prevStr, 150);
+                _prevKey = _prevStr;
+            }
+            drawText(dc, _cx, _cy + 44, _prevFont, _prevStr, COLOR_LIGHT);
         }
-        var c = (_phase == PH_LATE) ? COLOR_DEP : COLOR_TEXT;
-        var fonts = [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY] as Array<Graphics.FontType>;
-        drawFitted(dc, _cx, _cy + 72, fonts, _nextStr, 170, c);
+        if (!_nextStr.equals(_nextKey)) {
+            _nextFont = fitFont(dc, NEXT_FONTS, _nextStr, 170);
+            _nextKey = _nextStr;
+        }
+        drawText(dc, _cx, _cy + 72, _nextFont, _nextStr, (_phase == PH_LATE) ? COLOR_DEP : COLOR_TEXT);
         if (_nextLtStr.length() > 0) {
             drawText(dc, _cx, _cy + 97, Graphics.FONT_XTINY, _nextLtStr, COLOR_LIGHT);
         }
     }
 
-    // Text in the first (largest) font that fits maxW
-    private function drawFitted(dc as Dc, x as Number, y as Number, fonts as Array<Graphics.FontType>,
-            text as String, maxW as Number, color as Number) as Void {
-        var font = fonts[fonts.size() - 1];
-        for (var i = 0; i < fonts.size(); i++) {
+    // The first (largest) font in which text fits maxW
+    private function fitFont(dc as Dc, fonts as Array<Graphics.FontType>, text as String,
+            maxW as Number) as Graphics.FontType {
+        for (var i = 0; i < fonts.size() - 1; i++) {
             if (dc.getTextWidthInPixels(text, fonts[i]) <= maxW) {
-                font = fonts[i];
-                break;
+                return fonts[i];
             }
         }
-        drawText(dc, x, y, font, text, color);
+        return fonts[fonts.size() - 1];
     }
 
     private function drawText(dc as Dc, x as Number, y as Number, font as Graphics.FontType, text as String,
@@ -522,24 +579,30 @@ class PreflightView extends WatchUi.WatchFace {
     // Big counter at 9 o'clock, level with the date, in the accent colour,
     // above the hands. Its label (UNTIL / SINCE) sits below it like the
     // battery under the date. Counting down: minutes (rounded up), h:mm from
-    // 1 h, m:ss in the last 5 minutes. After STD: +minutes, +h:mm from 1 h.
-    private function drawCountdown(dc as Dc) as Void {
+    // 1 h, whole days ("6d") from 24 h; from 5:00 m:ss in 10 s steps while
+    // the watch is awake. After STD: +minutes, +h:mm from 1 h.
+    private function drawCountdown(dc as Dc, now as Number) as Void {
         var text = "--";
         var color = COLOR_DARK;
         if (_cdMode != CD_NONE) {
             color = _accent;
-            var now = Time.now().value();
             if (_cdMode == CD_UNTIL) {
                 var rem = _cdTarget - now;
                 if (rem < 0) {
                     rem = 0;
                 }
-                if (rem < SEC_SECS && _secAllowed) {
-                    text = (rem / 60).toString() + ":" + (rem % 60).format("%02d");
+                if (_awake && rem <= SEC_SECS) {
+                    // Rounded up to 10 s: 4:51..5:00 shows 5:00
+                    var t10 = ((rem + SEC_STEP - 1) / SEC_STEP) * SEC_STEP;
+                    text = (t10 / 60).toString() + ":" + (t10 % 60).format("%02d");
                 } else {
                     var mins = (rem + 59) / 60;   // reaches 0 at the step
-                    text = (mins < 60) ? mins.toString()
-                        : (mins / 60).toString() + ":" + (mins % 60).format("%02d");
+                    if (mins >= 24 * 60) {
+                        text = (mins / (24 * 60)).toString() + "d";   // whole days; T- line has h:mm
+                    } else {
+                        text = (mins < 60) ? mins.toString()
+                            : (mins / 60).toString() + ":" + (mins % 60).format("%02d");
+                    }
                 }
             } else {
                 var mins = (now - _cdTarget) / 60;
@@ -547,20 +610,17 @@ class PreflightView extends WatchUi.WatchFace {
                     : (mins / 60).toString() + ":" + (mins % 60).format("%02d"));
             }
         }
-        var font = _bigFonts[_bigFonts.size() - 1];
-        for (var i = 0; i < _bigFonts.size(); i++) {
-            if (dc.getTextWidthInPixels(text, _bigFonts[i]) <= 78) {
-                font = _bigFonts[i];
-                break;
-            }
+        if (!text.equals(_cdText)) {
+            _cdFont = fitFont(dc, _bigFonts, text, 78);
+            _cdW = dc.getTextWidthInPixels(text, _cdFont);
+            _cdText = text;
         }
-        drawPillText(dc, _cx - 70, _cy, font, text, color, 34);
+        drawPillText(dc, _cx - 70, _cy, _cdFont, text, color, 34, _cdW);
     }
 
-    // Text on a black rounded backing so it stays readable over the hands
+    // Text (tw px wide) on a black rounded backing so it stays readable over the hands
     private function drawPillText(dc as Dc, x as Number, y as Number, font as Graphics.FontType, text as String,
-            color as Number, ph as Number) as Void {
-        var tw = dc.getTextWidthInPixels(text, font);
+            color as Number, ph as Number, tw as Number) as Void {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(x - tw / 2 - 3, y - ph / 2, tw + 6, ph, 4);
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
@@ -575,9 +635,11 @@ class PreflightView extends WatchUi.WatchFace {
     // ---------------------------------------------------------------- date
 
     private function drawDate(dc as Dc) as Void {
-        var tw = dc.getTextWidthInPixels(_dateStr, Graphics.FONT_SMALL);
-        _dateX = _dateRight - tw;
-        var bx = _dateRight - tw / 2 - 11;
+        if (_dateW < 0) {
+            _dateW = dc.getTextWidthInPixels(_dateStr, Graphics.FONT_SMALL);
+            _dateX = _dateRight - _dateW;
+        }
+        var bx = _dateRight - _dateW / 2 - 11;
         var by = _cy + 22;
         dc.setColor(_accent, Graphics.COLOR_TRANSPARENT);
         dc.drawRectangle(bx, by - 6, 20, 12);
@@ -607,20 +669,15 @@ class PreflightView extends WatchUi.WatchFace {
         dc.fillPolygon(handPoly(s, c, h, length, tail));
     }
 
+    // Hand outline: tail corners, shoulders, tip, rotated by (s, c) about the centre
     private function handPoly(s as Float, c as Float, h as Float, length as Number, tail as Number) as Array<[Numeric, Numeric]> {
-        var local = [
-            [-h, -tail],
-            [h, -tail],
-            [h, length - h * 2],
-            [0, length],
-            [-h, length - h * 2]
-        ];
-        var pts = [] as Array<[Numeric, Numeric]>;
-        for (var i = 0; i < local.size(); i++) {
-            var lx = local[i][0];
-            var ly = local[i][1];
-            pts.add([_cx + ly * s + lx * c, _cy - ly * c + lx * s]);
-        }
-        return pts;
+        var b = length - h * 2;   // shoulders
+        return [
+            [_cx - tail * s - h * c, _cy + tail * c - h * s],
+            [_cx - tail * s + h * c, _cy + tail * c + h * s],
+            [_cx + b * s + h * c, _cy - b * c + h * s],
+            [_cx + length * s, _cy - length * c],
+            [_cx + b * s - h * c, _cy - b * c - h * s]
+        ] as Array<[Numeric, Numeric]>;
     }
 }

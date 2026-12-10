@@ -15,4 +15,5 @@
     <string id="StdTimeError">Use HHMM between 0000 and 2359, or -1.</string>
     <string id="NotSet">Not set</string>
     <string id="Clear">Clear STD</string>
+    <string id="FetchMenu">Fetch STD now</string>
 </strings>

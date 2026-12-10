@@ -2,7 +2,8 @@ import Toybox.Application;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// On-watch settings: STD time in UTC (hour, then minute lists), accent color.
+// On-watch settings: fetch the flight from the server, STD time in UTC by
+// hand (hour, then minute lists), accent color.
 
 function pfGet(key as String, def as Number) as Number {
     try {
@@ -34,6 +35,32 @@ function pfStdText() as String or ResourceId {
     return (v / 100).format("%02d") + ":" + (v % 100).format("%02d");
 }
 
+// Fetched flight, e.g. "LX1234 LSGG" (null: none)
+function pfFlightText() as String? {
+    var flt = Application.Storage.getValue("flt");
+    var dest = Application.Storage.getValue("dest");
+    var s = ((flt instanceof String) ? flt : "") + " " + ((dest instanceof String) ? dest : "");
+    s = pfTrim(s);
+    return (s.length() > 0) ? s : null;
+}
+
+function pfTrim(s as String) as String {
+    while (s.length() > 0 && s.substring(0, 1).equals(" ")) {
+        s = s.substring(1, s.length()) as String;
+    }
+    while (s.length() > 0 && s.substring(s.length() - 1, s.length()).equals(" ")) {
+        s = s.substring(0, s.length() - 1) as String;
+    }
+    return s;
+}
+
+// A manual STD replaces the fetched flight (the last one set wins)
+function pfClearFetched() as Void {
+    Application.Storage.deleteValue("srvStd");
+    Application.Storage.deleteValue("flt");
+    Application.Storage.deleteValue("dest");
+}
+
 function pfChanged() as Void {
     (Application.getApp() as PreflightApp).onSettingsChanged();
 }
@@ -42,6 +69,7 @@ class PreflightSettingsMenu extends WatchUi.Menu2 {
 
     function initialize() {
         Menu2.initialize({:title => Rez.Strings.AppName});
+        addItem(new WatchUi.MenuItem(Rez.Strings.FetchMenu, pfFlightText(), "Fetch", null));
         addItem(new WatchUi.MenuItem(Rez.Strings.StdTimeMenu, pfStdText(), "StdTime", null));
         addItem(new WatchUi.MenuItem(Rez.Strings.Clear, null, "Clear", null));
         addItem(new WatchUi.MenuItem(Rez.Strings.AccentTitle, pfOptionName("AccentColor"), "AccentColor", null));
@@ -67,8 +95,14 @@ class PreflightSettingsDelegate extends WatchUi.Menu2InputDelegate {
             WatchUi.pushView(menu, new PfHourDelegate(item), WatchUi.SLIDE_LEFT);
             return;
         }
+        if (key.equals("Fetch")) {
+            (Application.getApp() as PreflightApp).requestFetch();
+            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            return;
+        }
         if (key.equals("Clear")) {
             Application.Properties.setValue("StdTime", -1);
+            pfClearFetched();
             pfChanged();
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
             return;
@@ -142,6 +176,7 @@ class PfMinuteDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item as WatchUi.MenuItem) as Void {
         var v = item.getId() as Number;
         Application.Properties.setValue("StdTime", v);
+        pfClearFetched();
         _parent.setSubLabel((v / 100).format("%02d") + ":" + (v % 100).format("%02d"));
         pfChanged();
         WatchUi.popView(WatchUi.SLIDE_RIGHT);

@@ -2,6 +2,6 @@
      antialias defaults to false: crisp, pixel-snapped glyphs on the MIP panel. -->
 <fonts>
     <font id="Utc28" filename="utc28.fnt" filter="0123456789:-" />
-    <font id="Count40" filename="count40.fnt" filter="0123456789:+-" />
-    <font id="Count34" filename="count34.fnt" filter="0123456789:+-" />
+    <font id="Count40" filename="count40.fnt" filter="0123456789:+-d" />
+    <font id="Count34" filename="count34.fnt" filter="0123456789:+-d" />
 </fonts>

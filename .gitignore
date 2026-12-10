@@ -25,3 +25,6 @@ developer_key*
 *.BMP
 *.bmp
 .DS_Store
+
+# Server URL and token for Dok Preflight
+/Fenix8Solar/DokPreflight/source/ServerConfig.mc

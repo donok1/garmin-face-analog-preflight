@@ -52,6 +52,23 @@ counts as failed.
 - STD by hand: face settings > STD time (UTC), or Garmin Connect (HHMM). The
   last set wins.
 
+## Fetch log
+
+The face writes one line per fetch decision, with the local date and time,
+to `GARMIN/Apps/LOGS/DOKPILOT.TXT` on the watch, but only if that file
+exists. To turn it on, copy an empty `DOKPILOT.TXT` there (over USB/MTP);
+delete it to turn logging off. Example:
+
+    12.12 03:00 bg 03:00: fetching
+    12.12 03:00 bg: http 200
+    12.12 03:00 answer: ok WK220 SVQ STD 17.12 09:35
+    12.12 03:00 booked 13.12 03:00
+
+Lines: `start:` / `phone back:` (fetch, or why not), `request booked`,
+`bg:` / `bg 03:00:` (background run: skip, no phone, fetching, HTTP code),
+`answer:` (ok with flight and STD, skipped, or error code; -104 = phone not
+connected), `booked` (next 03:00 run).
+
 ## Battery
 
 Dok Preflight v1.6 rules, for both layouts:

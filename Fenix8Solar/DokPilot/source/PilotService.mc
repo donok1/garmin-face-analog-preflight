@@ -34,14 +34,18 @@ class PilotService extends System.ServiceDelegate {
             ok = Application.Storage.getValue("okAt");
         } catch (e) {
         }
-        if (st != FETCH_PENDING && ok instanceof Number && Time.now().value() - ok < FETCH_FRESH) {
+        var asked = (st == FETCH_PENDING);
+        if (!asked && ok instanceof Number && Time.now().value() - ok < FETCH_FRESH) {
+            pilotLog("bg 03:00: skip (fresh)");
             Background.exit({"skip" => true});
             return;
         }
-        if (st != FETCH_PENDING && !System.getDeviceSettings().phoneConnected) {
+        if (!asked && !System.getDeviceSettings().phoneConnected) {
+            pilotLog("bg 03:00: no phone, no request");
             Background.exit({"err" => -104});   // BLE_CONNECTION_UNAVAILABLE: no request
             return;
         }
+        pilotLog(asked ? "bg: fetching (asked)" : "bg 03:00: fetching");
         var headers = {
             "Accept" => "application/json",
             "Authorization" => "Bearer " + ServerConfig.TOKEN
@@ -54,6 +58,7 @@ class PilotService extends System.ServiceDelegate {
     }
 
     function onReceive(code as Number, data as Dictionary or String or Null) as Void {
+        pilotLog("bg: http " + code);
         if (code != 200 || !(data instanceof Dictionary)) {
             Background.exit({"err" => code});
             return;

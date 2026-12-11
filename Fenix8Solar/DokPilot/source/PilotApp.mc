@@ -25,6 +25,21 @@ const FETCH_FRESH = 12 * 3600;
 // if the last answer is older than FETCH_FRESH
 const NIGHTLY_SECS = 3 * 3600;
 
+// Fetch log: one line per decision, written by the watch to
+// GARMIN/Apps/LOGS/DOKPILOT.TXT only if that file exists (sideloaded app).
+(:background)
+function pilotLog(msg as String) as Void {
+    System.println(pilotTime(Time.now()) + " " + msg);
+}
+
+// "dd.mm hh:mm" local
+(:background)
+function pilotTime(m as Time.Moment) as String {
+    var g = Time.Gregorian.info(m, Time.FORMAT_SHORT);
+    return (g.day as Number).format("%02d") + "." + (g.month as Number).format("%02d") + " "
+        + g.hour.format("%02d") + ":" + g.min.format("%02d");
+}
+
 (:background)
 class PilotApp extends Application.AppBase {
 
@@ -74,22 +89,32 @@ class PilotApp extends Application.AppBase {
         var st = Application.Storage.getValue("fetch");
         var at = Application.Storage.getValue("fetchAt");
         var age = (at instanceof Number) ? now - at : FETCH_FRESH;
+        var who = onlyAfterFail ? "phone back" : "start";
         if (st == FETCH_PENDING) {
             if (age < FETCH_TIMEOUT) {
+                pilotLog(who + ": no fetch (request waiting)");
                 return;   // its answer books 03:00
             }
             st = FETCH_ERR;   // no answer came: count it as failed
             Application.Storage.setValue("fetch", st);
+            pilotLog(who + ": last request never answered");
         }
         var failed = (st == FETCH_ERR);
         if (onlyAfterFail && !failed) {
-            return;
+            return;   // phone back, nothing failed: not logged (frequent)
         }
         var ok = Application.Storage.getValue("okAt");
-        if ((ok instanceof Number && now - ok < FETCH_FRESH) || (failed && age < minGap)) {
+        if (ok instanceof Number && now - ok < FETCH_FRESH) {
+            pilotLog(who + ": no fetch (answer " + ((now - ok) / 60) + " min old)");
             armNightly();
             return;
         }
+        if (failed && age < minGap) {
+            pilotLog(who + ": no fetch (failed " + (age / 60) + " min ago)");
+            armNightly();
+            return;
+        }
+        pilotLog(who + ": fetch");
         requestFetch();
     }
 
@@ -108,7 +133,9 @@ class PilotApp extends Application.AppBase {
         }
         try {
             Background.registerForTemporalEvent(new Time.Moment(at));
+            pilotLog("booked " + pilotTime(new Time.Moment(at)));
         } catch (e) {
+            pilotLog("booking failed");
         }
     }
 
@@ -128,8 +155,10 @@ class PilotApp extends Application.AppBase {
             Application.Storage.setValue("fetchAt", now.value());
             Background.registerForTemporalEvent(at);
             Application.Storage.setValue("fetch", FETCH_PENDING);
+            pilotLog("request booked " + pilotTime(at));
         } catch (e) {
             Application.Storage.setValue("fetch", FETCH_ERR);
+            pilotLog("request booking failed");
         }
         refreshView();
     }
@@ -139,6 +168,7 @@ class PilotApp extends Application.AppBase {
     // (after the status is stored).
     function onBackgroundData(data as Application.PersistableType) as Void {
         if (data instanceof Dictionary && data.hasKey("skip")) {
+            pilotLog("answer: skipped (fresh)");
             armNightly();
             return;   // 03:00 run, last answer still fresh: nothing fetched
         }
@@ -153,9 +183,12 @@ class PilotApp extends Application.AppBase {
                 changed = true;
             }
             changed = store("fetch", FETCH_OK) || changed;
+            pilotLog("answer: ok " + data["flt"] + " " + data["dest"] + " STD "
+                + ((std instanceof Number) ? pilotTime(new Time.Moment(std)) : "none"));
             Application.Storage.setValue("okAt", Time.now().value());
         } else {
             changed = store("fetch", FETCH_ERR);                  // keep the last flight
+            pilotLog("answer: error " + ((data instanceof Dictionary) ? data["err"] : data));
             Application.Storage.setValue("fetchAt", Time.now().value());   // retry gaps count from here
         }
         armNightly();

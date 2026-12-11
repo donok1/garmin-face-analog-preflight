@@ -133,13 +133,12 @@ class AnalogPart {
 
     // ---------------------------------------------------------------- data
 
-    // day: local day number (changes at local midnight); battery in %
-    function refresh(t as System.ClockTime, day as Number, battery as Float) as Void {
+    // day: local day number (changes at local midnight); stats and device
+    // settings are read once a minute by the view and shared
+    function refresh(t as System.ClockTime, day as Number, stats as System.Stats,
+            settings as System.DeviceSettings) as Void {
         _nowSecs = t.hour * 3600 + t.min * 60;
-        _battery = battery;
-
-        var stats = System.getSystemStats();
-        var settings = System.getDeviceSettings();
+        _battery = stats.battery;
 
         // Only the data shown in a slot is read; ActivityMonitor only if needed
         var info = null as ActivityMonitor.Info?;

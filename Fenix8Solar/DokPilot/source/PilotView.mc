@@ -66,6 +66,7 @@ class PilotView extends WatchUi.WatchFace {
     // ---- cached data, refreshed once per minute
     private var _lastMin as Number = -1;      // epoch minute of the last refresh
     private var _battery as Float = 0.0;
+    private var _phone as Boolean? = null;    // phone link at the last refresh
     private var _utcStr as String = "";
     private var _dateStr as String = "";
     private var _dayKey as Number = -1;       // local day number of _dateStr
@@ -199,7 +200,17 @@ class PilotView extends WatchUi.WatchFace {
 
     private function refreshData(now as Number, t as System.ClockTime) as Void {
         var tzOff = t.timeZoneOffset;
-        _battery = System.getSystemStats().battery;
+        var stats = System.getSystemStats();
+        _battery = stats.battery;
+        var settings = System.getDeviceSettings();
+
+        // Phone back after being away: retry a failed fetch once (the app
+        // decides). Not on the first refresh: the face start has its own rule.
+        var phone = settings.phoneConnected;
+        if (phone && _phone == false) {
+            (Application.getApp() as PilotApp).onPhoneLink();
+        }
+        _phone = phone;
 
         // Date: once a day (or when the time zone moves the local day)
         var day = (now + tzOff) / 86400;
@@ -215,8 +226,10 @@ class PilotView extends WatchUi.WatchFace {
         }
         _utcStr = PilotDraw.hhmm(now);
 
-        // The flight always (cheap): its STD picks the layout
-        _flight.refresh(now, tzOff);
+        // Auto needs the flight's STD to pick a layout; fixed Analog does not.
+        if (_mode != MODE_ANALOG) {
+            _flight.refresh(now, tzOff);
+        }
         var pre = (_mode == MODE_PREFLIGHT);
         if (_mode == MODE_AUTO) {
             var std = _flight.std();
@@ -231,7 +244,7 @@ class PilotView extends WatchUi.WatchFace {
 
         // The rings' data only while they are shown
         if (!_pre) {
-            _analog.refresh(t, day, _battery);
+            _analog.refresh(t, day, stats, settings);
         }
     }
 

@@ -7,12 +7,13 @@ import Toybox.Time;
 
 // Background service: fetches the next flight from the server when the face
 // asks for it (PilotApp.requestFetch), and at the nightly 03:00 run
-// (PilotApp.armNightly) only if the last answer is older than FETCH_FRESH.
-// The request goes through
-// the Garmin Connect app on the phone. See SERVER_API.md for the interface.
+// (PilotApp.armNightly) only if the last answer is older than FETCH_FRESH
+// and the phone is connected. The request goes through the Garmin Connect
+// app on the phone. See SERVER_API.md for the interface.
 //
 // Sends back to the face (PilotApp.onBackgroundData):
 //   {"skip" => true}                                             03:00, still fresh
+//   {"err" => -104}                                              03:00, no phone
 //   {"std" => epoch or null, "flt" => String, "dest" => String}  on HTTP 200
 //   {"err" => code}                                              otherwise
 (:background)
@@ -35,6 +36,10 @@ class PilotService extends System.ServiceDelegate {
         }
         if (st != FETCH_PENDING && ok instanceof Number && Time.now().value() - ok < FETCH_FRESH) {
             Background.exit({"skip" => true});
+            return;
+        }
+        if (st != FETCH_PENDING && !System.getDeviceSettings().phoneConnected) {
+            Background.exit({"err" => -104});   // BLE_CONNECTION_UNAVAILABLE: no request
             return;
         }
         var headers = {

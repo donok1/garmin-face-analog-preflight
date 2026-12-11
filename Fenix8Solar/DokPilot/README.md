@@ -4,6 +4,12 @@ Dok Analog and Dok Preflight in one watch face for the fēnix 8 Solar 47mm.
 Hands, UTC (top right) and the date with the battery (3 o'clock) are always
 there; the rest of the face is one of two layouts.
 
+## Version 1.7
+
+Same appearance as v1.0. Fewer server requests and background runs: a failed
+fetch is retried when the phone comes back rather than at every face start,
+and the 03:00 run is not started on nights when it would have nothing to do.
+
 ## Layouts
 
 - **Analog** (as Dok Analog v1.6): dial ticks, three data rings on the left,
@@ -27,12 +33,19 @@ otherwise. It can also be set to always Analog or always Preflight.
 Same server interface as Dok Preflight ([SERVER_API.md](../DokPreflight/SERVER_API.md)),
 plus a nightly check:
 
-- **When the face starts** (selected, after an activity, a settings sync or
-  a reboot): fetch unless the last answer is less than 12 hours old or a
-  request is still on its way.
-- **Every night at 03:00 local:** one background run. It fetches only if the
-  last answer is more than 12 hours old; otherwise it ends without a web
-  request and without redrawing.
+Every automatic fetch needs the last answer to be at least 12 hours old and
+no request on its way. The STD normally changes at most once a day, so the
+face never polls:
+
+| Trigger | Fetches when |
+|---|---|
+| 03:00 local, background | booked only if the last answer will be stale by then (else the night after); with the phone not connected it ends without a web request |
+| Face start (selected, after an activity, a settings sync or a reboot) | the last attempt did not fail, or failed at least 2 h ago |
+| Phone connected again (checked once a minute) | the last attempt failed at least 30 min ago |
+
+While the phone is out of reach (e.g. airplane mode for a flight): no
+attempts; one when it reconnects. A request with no answer after 10 minutes
+counts as failed.
 - **Face settings > Fetch STD now** always fetches.
 - Next to "STD" (Preflight layout): ".." while waiting, "?" if the last
   fetch failed (the last flight is kept).
@@ -48,10 +61,12 @@ Dok Preflight v1.6 rules, for both layouts:
   copies it to the screen in between.
 - Only the shown layout's data is read: the rings (heart rate, steps, sun,
   ...) are not read while the Preflight layout is up. The flight's
-  position is worked out every minute in both layouts (integer arithmetic)
-  to pick the layout.
+  position is worked out every minute in Auto mode (integer arithmetic) to
+  pick the layout; not at all when the layout is fixed to Analog.
 - In the Analog layout a wrist turn causes no extra drawing; in Preflight
   only the countdown is drawn over the copy.
+- System stats and device settings are read once a minute and shared by
+  the rings and the phone-link check.
 - Texts, text widths, pointer and hand shapes are rebuilt only when what
   they show changes; dial and rim geometry once at start.
 - Background answers are written to storage, and the face redrawn, only
@@ -74,7 +89,7 @@ Dok Preflight v1.6 rules, for both layouts:
 Put your server's URL and token in `source/ServerConfig.mc` (git-ignored;
 copy `source/ServerConfig.mc.example`).
 
-    monkeyc -d fenix8solar47mm -f monkey.jungle -y <developer_key> -r -o bin/DokPilot-v1.0.prg
+    monkeyc -d fenix8solar47mm -f monkey.jungle -y <developer_key> -r -o bin/DokPilot-v1.7.prg
 
 Own app ID: installs next to Dok Analog and Dok Preflight. Sideload as
 `DOKPILOT.PRG`.

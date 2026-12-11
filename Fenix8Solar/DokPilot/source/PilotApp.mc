@@ -13,6 +13,11 @@ const FETCH_PENDING = 1;
 const FETCH_ERR = 2;
 // A request with no answer after this long counts as failed ("?")
 const FETCH_TIMEOUT = 600;
+// After a failed fetch, no automatic retry at face start before this long
+const RETRY_GAP = 2 * 3600;
+// After a failed fetch, the phone coming back retries once if the failure
+// is at least this old (a flapping Bluetooth link does not repeat it)
+const RELINK_GAP = 30 * 60;
 // No automatic fetch (start, 03:00) if the last answer is younger than this
 (:background)
 const FETCH_FRESH = 12 * 3600;
@@ -49,31 +54,56 @@ class PilotApp extends Application.AppBase {
         return [new PilotService()];
     }
 
-    // Fetch at start unless a request is still on its way, or the last
-    // answer came less than FETCH_FRESH ago (then only the 03:00 check is
-    // booked). "Fetch STD now" always fetches.
+    // Face start (selected, after an activity, a settings sync or a reboot)
     function fetchIfStale() as Void {
+        autoFetch(RETRY_GAP, false);
+    }
+
+    // The phone is connected again (PilotView, checked once a minute): retry
+    // a failed fetch now that it can work.
+    function onPhoneLink() as Void {
+        autoFetch(RELINK_GAP, true);
+    }
+
+    // The one gate for automatic fetches. Fetches only if the last answer is
+    // older than FETCH_FRESH, no request is on its way and, after a failure,
+    // that failure is at least minGap old. When it does not fetch, the 03:00
+    // run is booked. "Fetch STD now" goes straight to requestFetch.
+    private function autoFetch(minGap as Number, onlyAfterFail as Boolean) as Void {
         var now = Time.now().value();
         var st = Application.Storage.getValue("fetch");
         var at = Application.Storage.getValue("fetchAt");
-        if (st == FETCH_PENDING && at instanceof Number && now - at < FETCH_TIMEOUT) {
-            return;   // its answer re-books 03:00
+        var age = (at instanceof Number) ? now - at : FETCH_FRESH;
+        if (st == FETCH_PENDING) {
+            if (age < FETCH_TIMEOUT) {
+                return;   // its answer books 03:00
+            }
+            st = FETCH_ERR;   // no answer came: count it as failed
+            Application.Storage.setValue("fetch", st);
+        }
+        var failed = (st == FETCH_ERR);
+        if (onlyAfterFail && !failed) {
+            return;
         }
         var ok = Application.Storage.getValue("okAt");
-        if (st == FETCH_OK && ok instanceof Number && now - ok < FETCH_FRESH) {
+        if ((ok instanceof Number && now - ok < FETCH_FRESH) || (failed && age < minGap)) {
             armNightly();
             return;
         }
         requestFetch();
     }
 
-    // Book the one background run (Connect IQ keeps a single temporal event)
-    // for the next 03:00 local. The service fetches then only if the last
-    // answer is older than FETCH_FRESH.
+    // Book the next 03:00 local run (Connect IQ keeps a single temporal
+    // event). If the last answer will still be fresh then, book the night
+    // after: the run would only skip, so it is not started at all.
     function armNightly() as Void {
         var now = Time.now().value();
         var at = Time.today().value() + NIGHTLY_SECS;
         if (at < now + 300) {
+            at += 86400;
+        }
+        var ok = Application.Storage.getValue("okAt");
+        if (ok instanceof Number && ok + FETCH_FRESH > at) {
             at += 86400;
         }
         try {
@@ -95,9 +125,9 @@ class PilotApp extends Application.AppBase {
             }
         }
         try {
+            Application.Storage.setValue("fetchAt", now.value());
             Background.registerForTemporalEvent(at);
             Application.Storage.setValue("fetch", FETCH_PENDING);
-            Application.Storage.setValue("fetchAt", now.value());
         } catch (e) {
             Application.Storage.setValue("fetch", FETCH_ERR);
         }
@@ -105,10 +135,11 @@ class PilotApp extends Application.AppBase {
     }
 
     // Answer from PilotService. Writes only what changed, and redraws only
-    // if something shown changed. Every answer books the next 03:00 run.
+    // if something shown changed. Every answer books the next 03:00 run
+    // (after the status is stored).
     function onBackgroundData(data as Application.PersistableType) as Void {
-        armNightly();
         if (data instanceof Dictionary && data.hasKey("skip")) {
+            armNightly();
             return;   // 03:00 run, last answer still fresh: nothing fetched
         }
         var changed;
@@ -125,7 +156,9 @@ class PilotApp extends Application.AppBase {
             Application.Storage.setValue("okAt", Time.now().value());
         } else {
             changed = store("fetch", FETCH_ERR);                  // keep the last flight
+            Application.Storage.setValue("fetchAt", Time.now().value());   // retry gaps count from here
         }
+        armNightly();
         if (changed) {
             refreshView();
         }

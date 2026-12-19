@@ -1,6 +1,8 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.Time;
+import Toybox.Time.Gregorian;
 
 // Drawing helpers shared by both layouts (pure functions, no state).
 module PilotDraw {
@@ -36,6 +38,16 @@ module PilotDraw {
     function hhmm(epoch as Number) as String {
         var s = epoch % 86400;
         return (s / 3600).format("%02d") + ":" + ((s % 3600) / 60).format("%02d");
+    }
+
+    // "THU 17" of an epoch time (add the UTC offset for the local day)
+    function dayStr(epoch as Number) as String {
+        var g = Gregorian.utcInfo(new Time.Moment(epoch), Time.FORMAT_MEDIUM);
+        var dow = (g.day_of_week as String).toUpper();
+        if (dow.length() > 3) {
+            dow = dow.substring(0, 3) as String;
+        }
+        return dow + " " + (g.day as Number).toString();
     }
 
     // Rectangle along the radius (sa, -ca) from r1 to r2, half-width hw, about

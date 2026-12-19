@@ -4,6 +4,14 @@ Dok Analog and Dok Preflight in one watch face for the fēnix 8 Solar 47mm.
 Hands, UTC (top right) and the date with the battery (3 o'clock) are always
 there; the rest of the face is one of two layouts.
 
+## Version 1.8
+
+Analog layout: the next briefing (local time, destination, date) at the
+bottom right, and the alarm bell beside the battery. The battery is now above
+the date, in both layouts. Rings with a
+goal (steps, floors, intensity minutes) keep completed sectors lit; once the
+goal is reached the ring is a single arc in the accent colour, no pointer.
+
 ## Version 1.7
 
 Same appearance as v1.0. Fewer server requests and background runs: a failed
@@ -13,9 +21,13 @@ and the 03:00 run is not started on nights when it would have nothing to do.
 ## Layouts
 
 - **Analog** (as Dok Analog v1.6): dial ticks, three data rings on the left,
-  alarm bell. Defaults: **heart rate** (top), **next sunrise/sunset**
-  (middle), **steps** (bottom). Each ring can show any of: Body Battery,
-  steps, sunrise/sunset, heart rate, stress, floors, intensity minutes,
+  next briefing at the bottom right, alarm bell (with the number of alarms,
+  from 2) beside the battery. The briefing block shows the local time
+  of STD - 60 min, the destination, and the date unless it is tomorrow. It
+  stays until STD, passes below the hands, is empty without an STD, and has
+  no destination when the STD was set by hand. Ring defaults:
+  **heart rate** (top), **next sunrise/sunset** (middle), **steps** (bottom).
+  Each ring can show any of: Body Battery, steps, sunrise/sunset, heart rate, stress, floors, intensity minutes,
   calories, watch battery, solar intensity, recovery time, altitude,
   temperature. Tap a ring to open its native screen.
 - **Preflight** (as Dok Preflight v1.6): the rim is the 60-minute briefing
@@ -78,8 +90,8 @@ Dok Preflight v1.6 rules, for both layouts:
   copies it to the screen in between.
 - Only the shown layout's data is read: the rings (heart rate, steps, sun,
   ...) are not read while the Preflight layout is up. The flight's
-  position is worked out every minute in Auto mode (integer arithmetic) to
-  pick the layout; not at all when the layout is fixed to Analog.
+  position is worked out every minute (integer arithmetic) to pick the layout
+  and give the Analog layout its next briefing.
 - In the Analog layout a wrist turn causes no extra drawing; in Preflight
   only the countdown is drawn over the copy.
 - System stats and device settings are read once a minute and shared by
@@ -93,8 +105,8 @@ Dok Preflight v1.6 rules, for both layouts:
 
 | File | What |
 | --- | --- |
-| `source/PilotView.mc` | the face: once-a-minute data, layout choice, frame copy, hands, UTC, date |
-| `source/AnalogPart.mc` | Analog layout: dial, rings, alarm |
+| `source/PilotView.mc` | the face: once-a-minute data, layout choice, frame copy, hands, UTC, date, battery, alarm |
+| `source/AnalogPart.mc` | Analog layout: dial, rings, next briefing |
 | `source/FlightPart.mc` | Preflight layout: rim, STD block, steps, countdown |
 | `source/PilotDraw.mc` | shared drawing helpers (text, pills, pointers, hands) |
 | `source/PreflightPlan.mc` | step timings (`OFFSETS`, `NAMES`) and the Auto window |
@@ -106,7 +118,7 @@ Dok Preflight v1.6 rules, for both layouts:
 Put your server's URL and token in `source/ServerConfig.mc` (git-ignored;
 copy `source/ServerConfig.mc.example`).
 
-    monkeyc -d fenix8solar47mm -f monkey.jungle -y <developer_key> -r -o bin/DokPilot-v1.7.prg
+    monkeyc -d fenix8solar47mm -f monkey.jungle -y <developer_key> -r -o bin/DokPilot-v1.8.prg
 
 Own app ID: installs next to Dok Analog and Dok Preflight. Sideload as
 `DOKPILOT.PRG`.

@@ -6,7 +6,7 @@ the pixel grid, so glyphs have no grey fringe on the 64-colour MIP panel.
 Only the characters the face actually draws are included.
 
 Usage: python3 -I make_fonts.py <RobotoCondensed-Regular.ttf> <out_dir> [set]
-       set: dokanalog (default) or preflight
+       set: dokanalog (default), preflight or pilot
 """
 import os
 import sys
@@ -27,6 +27,10 @@ SETS = {
         ("count40", 40, "0123456789:+-d"),
         ("count34", 34, "0123456789:+-d"),
     ],
+    # Dok Pilot also uses both sets above; only its own font is here
+    "pilot": [
+        ("day18", 18, " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+    ],
 }
 
 
@@ -42,7 +46,7 @@ def make(ttf, out_dir, name, size, chars):
         d = ImageDraw.Draw(cell)
         d.fontmode = "1"  # no anti-aliasing: pure 0/255 pixels
         d.text((pad, pad), ch, fill=255, font=font)
-        box = cell.getbbox()
+        box = cell.getbbox() or (pad, pad, pad + 1, pad + 1)  # space: no ink
         ink = cell.crop(box)
         glyphs.append([ch, box[0] - pad, box[1] - pad, ink, round(font.getlength(ch))])
 

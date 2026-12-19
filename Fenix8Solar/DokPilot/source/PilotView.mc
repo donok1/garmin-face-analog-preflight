@@ -5,13 +5,13 @@ import Toybox.Lang;
 import Toybox.Math;
 import Toybox.System;
 import Toybox.Time;
-import Toybox.Time.Gregorian;
 import Toybox.WatchUi;
 
 // Dok Pilot: Dok Analog and Dok Preflight in one face for the fenix 8 Solar
 // 47mm (260x260 MIP). Hands, UTC (top right) and date + battery (3 o'clock)
 // are shared; the rest is one of two layouts:
-//  - Analog (AnalogPart): dial ticks, three data rings, alarm bell;
+//  - Analog (AnalogPart): dial ticks, three data rings, next briefing, and
+//    the alarm bell beside the battery;
 //  - Preflight (FlightPart): timeline rim, STD block, countdown, steps.
 // Layout setting: Auto (Preflight from STD - 2 h to STD + 1 h, Analog
 // otherwise), or always Analog / always Preflight.
@@ -34,6 +34,8 @@ class PilotView extends WatchUi.WatchFace {
 
     private const COLOR_TEXT = 0xFFFFFF;
     private const COLOR_MINUTE = 0xAAAAAA;
+
+    private const BELL_W = 15;   // alarm bell beside the battery
 
     // Layout setting (FaceMode)
     private const MODE_AUTO = 0;
@@ -66,6 +68,7 @@ class PilotView extends WatchUi.WatchFace {
     // ---- cached data, refreshed once per minute
     private var _lastMin as Number = -1;      // epoch minute of the last refresh
     private var _battery as Float = 0.0;
+    private var _alarms as Number = 0;
     private var _phone as Boolean? = null;    // phone link at the last refresh
     private var _utcStr as String = "";
     private var _dateStr as String = "";
@@ -99,7 +102,7 @@ class PilotView extends WatchUi.WatchFace {
         _utcY = _cy - (du * 0.819).toNumber();
         _timeFont = WatchUi.loadResource(Rez.Fonts.Utc28) as Graphics.FontType;
         _flight.layout(_cx, _cy, _r, _cx - (du * 0.574).toNumber(), _utcY, _timeFont);   // STD mirrors UTC
-        _analog.layout(_cx, _cy, _r);
+        _analog.layout(_cx, _cy, _r, _utcX - 8);
         setDateRight();
         _cacheValid = false;
     }
@@ -190,7 +193,7 @@ class PilotView extends WatchUi.WatchFace {
                 return type;
             }
         }
-        if (x > _dateX - 4 && x < _cx + _r && y > _cy - 18 && y < _cy + 32) {
+        if (x > _dateX - 4 && x < _cx + _r && y > _cy - 33 && y < _cy + 18) {
             return Complications.COMPLICATION_TYPE_CALENDAR_EVENTS;
         }
         return null;
@@ -215,21 +218,14 @@ class PilotView extends WatchUi.WatchFace {
         // Date: once a day (or when the time zone moves the local day)
         var day = (now + tzOff) / 86400;
         if (day != _dayKey) {
-            var g = Gregorian.info(new Time.Moment(now), Time.FORMAT_MEDIUM);
-            var dow = (g.day_of_week as String).toUpper();
-            if (dow.length() > 3) {
-                dow = dow.substring(0, 3) as String;
-            }
-            _dateStr = dow + " " + (g.day as Number).toString();
+            _dateStr = PilotDraw.dayStr(now + tzOff);
             _dayKey = day;
             _dateW = -1;
         }
         _utcStr = PilotDraw.hhmm(now);
 
-        // Auto needs the flight's STD to pick a layout; fixed Analog does not.
-        if (_mode != MODE_ANALOG) {
-            _flight.refresh(now, tzOff);
-        }
+        // The flight's STD picks the layout (Auto) and gives the briefing
+        _flight.refresh(now, tzOff);
         var pre = (_mode == MODE_PREFLIGHT);
         if (_mode == MODE_AUTO) {
             var std = _flight.std();
@@ -242,9 +238,12 @@ class PilotView extends WatchUi.WatchFace {
             _flight.resetCounter();
         }
 
-        // The rings' data only while they are shown
+        // The rings, briefing and alarms only while they are shown
         if (!_pre) {
+            var alarms = settings.alarmCount;
+            _alarms = (alarms != null) ? alarms : 0;
             _analog.refresh(t, day, stats, settings);
+            _analog.refreshBriefing(now, tzOff, _flight.std(), _flight.dest());
         }
     }
 
@@ -287,14 +286,29 @@ class PilotView extends WatchUi.WatchFace {
         }
     }
 
-    // Date "THU 17" right-aligned at _dateRight, battery icon centred below
+    // Date "THU 17" right-aligned at _dateRight, battery icon centred above.
+    // Analog layout with an alarm set: bell (and the number of alarms, from
+    // 2) left of the battery, the group centred above the date.
     private function drawDate(dc as Dc) as Void {
         if (_dateW < 0) {
             _dateW = dc.getTextWidthInPixels(_dateStr, Graphics.FONT_SMALL);
             _dateX = _dateRight - _dateW;
         }
         var bx = _dateRight - _dateW / 2 - 11;
-        var by = _cy + 22;
+        var by = _cy - 23;
+        if (!_pre && _alarms > 0) {
+            var num = (_alarms > 1) ? _alarms.toString() : "";
+            var numW = (_alarms > 1) ? dc.getTextWidthInPixels(num, Graphics.FONT_XTINY) + 3 : 0;
+            var lead = BELL_W + numW + 6;     // bell, number, gap to the battery
+            bx += lead / 2;
+            var ax = bx - lead;               // left edge of the bell
+            drawBell(dc, ax + BELL_W / 2, by);
+            if (numW > 0) {
+                dc.setColor(COLOR_TEXT, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(ax + BELL_W + 3, by, Graphics.FONT_XTINY, num,
+                    Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            }
+        }
         dc.setColor(_accent, Graphics.COLOR_TRANSPARENT);
         dc.drawRectangle(bx, by - 6, 20, 12);
         dc.fillRectangle(bx + 20, by - 3, 2, 6);
@@ -308,6 +322,14 @@ class PilotView extends WatchUi.WatchFace {
         dc.setColor(COLOR_TEXT, Graphics.COLOR_TRANSPARENT);
         dc.drawText(_dateRight, _cy, Graphics.FONT_SMALL, _dateStr,
             Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    // Alarm bell, BELL_W wide, as tall as the battery icon, centred at (x, y)
+    private function drawBell(dc as Dc, x as Number, y as Number) as Void {
+        dc.setColor(_accent, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(x, y - 2, 4);
+        dc.fillPolygon([[x - 4, y - 2], [x + 4, y - 2], [x + 7, y + 4], [x - 7, y + 4]]);
+        dc.fillCircle(x, y + 5, 2);
     }
 
     // Straight hand (rectangle + triangular tip) with a black halo

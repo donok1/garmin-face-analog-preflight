@@ -8,8 +8,10 @@ import Toybox.System;
 import Toybox.WatchUi;
 
 // Analog layout (Dok Analog v1.6), laid out like the default fenix 8 Solar
-// face: minute/hour ticks on the rim, three data rings on the left, alarm
-// bell lower right. Hands, UTC and date are drawn by the view.
+// face: minute/hour ticks on the rim, three data rings on the left, next
+// briefing lower right: its local time, the flight's destination and the
+// date (unless it is tomorrow); empty without an STD. Hands, UTC, date,
+// battery and alarm bell are drawn by the view.
 //
 // refresh() runs only while this layout is shown: only the data of the
 // three rings is read (ActivityMonitor only if a ring needs it; sunrise/
@@ -19,7 +21,8 @@ class AnalogPart {
 
     private const COLOR_LIGHT = 0xAAAAAA;
     private const COLOR_DARK = 0x555555;
-    private const COLOR_TEXT = 0xFFFFFF;
+
+    private const BR_ROW = 19;   // briefing block: row spacing
 
     // Ring geometry
     private const RING_R = 34;   // gauge radius (as on Analogue 001)
@@ -76,7 +79,16 @@ class AnalogPart {
     private var _sunStr as String = "--:--";
     private var _nowSecs as Number = 0;
     private var _battery as Float = 0.0;
-    private var _alarms as Number = 0;
+
+    // ---- next briefing, lower right ("" = nothing shown)
+    private var _brX as Number = 172;
+    private var _brY as Number = 182;           // middle row
+    private var _dayFont as Graphics.FontType = Graphics.FONT_XTINY;
+    private var _brDay as String = "";          // "FRI 18"
+    private var _brTime as String = "";         // local time
+    private var _brDest as String = "";
+    private var _brShowDay as Boolean = false;  // not tomorrow
+    private var _brKey as Number? = null;       // local epoch the texts are for
 
     // ---- gauge pointer shapes per slot, for the angle in _ptrAng
     private var _ptrAng as Array<Float> = [-999.0, -999.0, -999.0] as Array<Float>;
@@ -96,10 +108,13 @@ class AnalogPart {
         _sunDay = -1;     // re-read the sun times, if now shown
     }
 
-    function layout(cx as Number, cy as Number, r as Number) as Void {
+    function layout(cx as Number, cy as Number, r as Number, brX as Number) as Void {
         _cx = cx;
         _cy = cy;
         _r = r;
+        _brX = brX;
+        _brY = _cy + 52;
+        _dayFont = WatchUi.loadResource(Rez.Fonts.Day18) as Graphics.FontType;
         // Left rings sit on an arc ~83px from the centre (9 o'clock +/- 55 deg)
         var d = (_r * 0.64).toNumber();
         var dx = (d * 0.574).toNumber();  // cos 55
@@ -156,9 +171,6 @@ class AnalogPart {
             readSlot(i, stats, settings, info);
         }
 
-        var alarms = settings.alarmCount;
-        _alarms = (alarms != null) ? alarms : 0;
-
         if (hasSun) {
             refreshSun(t, day, settings.is24Hour);
             for (var i = 0; i < 3; i++) {
@@ -166,6 +178,24 @@ class AnalogPart {
                     setSlotVal(i, _sunStr);
                 }
             }
+        }
+    }
+
+    // Next briefing (STD - 60 min) in local time; shown until STD, empty
+    // without one. The date is left out when the briefing is tomorrow. Texts
+    // are rebuilt only when the briefing or the time zone changes.
+    function refreshBriefing(now as Number, tzOff as Number, std as Number?, dest as String) as Void {
+        if (std == null || now >= std) {
+            _brKey = null;
+            return;
+        }
+        _brDest = dest;
+        var local = std - PreflightPlan.BRIEFING_SECS + tzOff;
+        _brShowDay = (local / 86400 != (now + tzOff) / 86400 + 1);
+        if (local != _brKey) {
+            _brKey = local;
+            _brDay = PilotDraw.dayStr(local);
+            _brTime = PilotDraw.hhmm(local);
         }
     }
 
@@ -340,13 +370,20 @@ class AnalogPart {
 
     // ---------------------------------------------------------------- frame
 
-    // Below the hands: dial, rings, alarm bell
+    // Below the hands: dial, rings, next briefing
     function drawBelow(dc as Dc) as Void {
         drawDial(dc);
         for (var i = 0; i < 3; i++) {
             drawSlot(dc, i);
         }
-        drawAlarm(dc);
+        if (_brKey != null) {
+            // FONT_XTINY is Roboto Condensed Bold; _dayFont the same size, Regular
+            PilotDraw.text(dc, _brX, _brY - BR_ROW, Graphics.FONT_XTINY, _brTime, COLOR_LIGHT);
+            PilotDraw.text(dc, _brX, _brY, Graphics.FONT_XTINY, _brDest, _accent);
+            if (_brShowDay) {
+                PilotDraw.text(dc, _brX, _brY + BR_ROW, _dayFont, _brDay, COLOR_LIGHT);
+            }
+        }
     }
 
     // Tick geometry, once. Minute ticks dark grey, 2 px, 6 px long at the
@@ -411,23 +448,43 @@ class AnalogPart {
         // Black disc so the dial ticks don't show through the gauge
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(x, y, RING_R + 5);
-        var a = null as Float?;
-        if (type == DokData.SUN) {
-            a = sunAngle();
+        var f = _slotFrac[i];
+        var goal = hasGoal(type);
+        if (goal && f != null && f >= 1.0) {
+            drawGoalDone(dc, x, y);
         } else {
-            var f = _slotFrac[i];
-            a = (f != null) ? arcAngle(f) : null;
-        }
-        drawSectors(dc, x, y, a);
-        if (a != null) {
-            drawPointer(dc, i, x, y, a);
+            var a = null as Float?;
+            if (type == DokData.SUN) {
+                a = sunAngle();
+            } else if (f != null) {
+                a = arcAngle(f);
+            }
+            drawSectors(dc, x, y, a, goal);
+            if (a != null) {
+                drawPointer(dc, i, x, y, a);
+            }
         }
         drawRingValue(dc, i, x, y);
         drawIcon(dc, type, x, y + 16);
     }
 
-    // The 5 sectors; the one containing `angle` is light (null: none)
-    private function drawSectors(dc as Dc, x as Number, y as Number, angle as Float?) as Void {
+    // Data counted towards a daily or weekly goal
+    private function hasGoal(type as Number) as Boolean {
+        return type == DokData.STEPS || type == DokData.FLOORS || type == DokData.INTENSITY;
+    }
+
+    // Goal reached: one unbroken accent arc, no sectors, no pointer
+    private function drawGoalDone(dc as Dc, x as Number, y as Number) as Void {
+        dc.setPenWidth(RING_PEN);
+        dc.setColor(_accent, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(x, y, RING_R, Graphics.ARC_CLOCKWISE, ARC_START, ARC_START - ARC_SPAN);
+        dc.setPenWidth(1);
+    }
+
+    // The 5 sectors; the one containing `angle` is light (null: none). With
+    // a goal, the completed sectors before it stay light too.
+    private function drawSectors(dc as Dc, x as Number, y as Number, angle as Float?,
+            goal as Boolean) as Void {
         var step = ARC_SPAN / SECTORS;            // 48
         var len = step - SECTOR_GAP + SECTOR_GAP / SECTORS; // 40
         var lit = -1;
@@ -443,7 +500,7 @@ class AnalogPart {
         dc.setPenWidth(RING_PEN);
         for (var i = 0; i < SECTORS; i++) {
             var s = ARC_START - i * (len + SECTOR_GAP);
-            dc.setColor(i == lit ? COLOR_LIGHT : COLOR_DARK, Graphics.COLOR_TRANSPARENT);
+            dc.setColor((i == lit || (goal && i < lit)) ? COLOR_LIGHT : COLOR_DARK, Graphics.COLOR_TRANSPARENT);
             dc.drawArc(x, y, RING_R, Graphics.ARC_CLOCKWISE, s, s - len);
         }
         dc.setPenWidth(1);
@@ -585,24 +642,6 @@ class AnalogPart {
             dc.drawLine(x, iy - 6, x, iy + 2);
             dc.setPenWidth(1);
             dc.fillCircle(x, iy + 4, 3);
-        }
-    }
-
-    // Small bell in the lower right, only when an alarm is set
-    private function drawAlarm(dc as Dc) as Void {
-        if (_alarms <= 0) {
-            return;
-        }
-        var bx = _cx + 52;
-        var by = _cy + 60;
-        dc.setColor(_accent, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(bx, by - 3, 5);
-        dc.fillPolygon([[bx - 5, by - 3], [bx + 5, by - 3], [bx + 8, by + 5], [bx - 8, by + 5]]);
-        dc.fillCircle(bx, by + 7, 2);
-        if (_alarms > 1) {
-            dc.setColor(COLOR_TEXT, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(bx + 12, by + 1, Graphics.FONT_XTINY, _alarms.toString(),
-                Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
     }
 }

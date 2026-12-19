@@ -13,8 +13,9 @@ import Toybox.WatchUi;
 // the view). Bottom: previous step, next step, its local time.
 //
 // refresh() runs every minute in both layouts (the view needs the STD to
-// pick the layout); it is integer arithmetic, and the texts are rebuilt only
-// when the step changes. Everything drawn is built only in this layout.
+// pick the layout, the Analog layout to show the next briefing); it is
+// integer arithmetic, and the texts are rebuilt only when the step changes.
+// Everything drawn is built only in this layout.
 class FlightPart {
 
     private const COLOR_TEXT = 0xFFFFFF;
@@ -67,6 +68,7 @@ class FlightPart {
     // Fetched from the server (Application.Storage): STD epoch, "LX1234 LSGG"
     private var _srvStd as Number? = null;
     private var _flightStr as String = "";
+    private var _dest as String = "";
     private var _fetch as Number = 0;         // FETCH_OK / _PENDING / _ERR
     private var _fetchAt as Number = 0;       // when the fetch was asked
     private var _fetchMark as String = "";    // ".." pending, "?" failed
@@ -117,7 +119,8 @@ class FlightPart {
         _srvStd = (std instanceof Number) ? ((std + 30) / 60) * 60 : null;
         var flt = Application.Storage.getValue("flt");
         var dest = Application.Storage.getValue("dest");
-        _flightStr = pfTrim(((flt instanceof String) ? flt : "") + " " + ((dest instanceof String) ? dest : ""));
+        _dest = (dest instanceof String) ? dest : "";
+        _flightStr = pfTrim(((flt instanceof String) ? flt : "") + " " + _dest);
         var f = Application.Storage.getValue("fetch");
         _fetch = (f instanceof Number) ? f : FETCH_OK;
         var at = Application.Storage.getValue("fetchAt");
@@ -157,6 +160,11 @@ class FlightPart {
     // Current STD (epoch), null if none
     function std() as Number? {
         return _std;
+    }
+
+    // Destination of the fetched flight ("" if none, or the STD was set by hand)
+    function dest() as String {
+        return _dest;
     }
 
     // The counter's font must be measured again (new layout on screen)
